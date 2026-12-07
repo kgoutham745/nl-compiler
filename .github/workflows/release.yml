@@ -22,16 +22,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build release nlc.exe
         run: cargo build --release --locked -p nl-cli
-      - name: Package Windows artifacts
+      - name: Package Windows executable
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-assets | Out-Null
           Copy-Item target\release\nlc.exe dist-assets\nlc.exe
-          Compress-Archive -Path target\release\nlc.exe, README.md, LICENSE -DestinationPath dist-assets\nlc-windows-x86_64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: windows-binaries
-          path: dist-assets/*
+          path: dist-assets/nlc.exe
 
   build-linux:
     runs-on: ubuntu-latest
@@ -40,16 +39,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build release nlc (Linux x86_64)
         run: cargo build --release --locked -p nl-cli
-      - name: Package Linux artifacts
+      - name: Package Linux binary
         run: |
           mkdir -p dist-assets
           cp target/release/nlc dist-assets/nlc-linux-x86_64
           chmod +x dist-assets/nlc-linux-x86_64
-          tar -czf dist-assets/nlc-linux-x86_64.tar.gz -C target/release nlc -C "${{ github.workspace }}" README.md LICENSE
       - uses: actions/upload-artifact@v4
         with:
           name: linux-binaries
-          path: dist-assets/*
+          path: dist-assets/nlc-linux-x86_64
 
   publish-release:
     needs: [build-windows, build-linux]

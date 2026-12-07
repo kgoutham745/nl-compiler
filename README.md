@@ -20,8 +20,8 @@ A **Natural Language Programming Language Compiler** written in Rust. `nlc` comp
 ### Option 1: Download Prebuilt Binaries
 
 Download from [GitHub Releases](https://github.com/kgoutham745/nl-lang-rust/releases/latest):
-- **Windows (`x86_64`)**: `nlc.exe` (or `nlc-windows-x86_64.zip`)
-- **Linux (`x86_64`)**: `nlc-linux-x86_64` (or `nlc-linux-x86_64.tar.gz`)
+- **Windows (`x86_64`)**: `nlc.exe`
+- **Linux (`x86_64`)**: `nlc-linux-x86_64`
 
 ### Option 2: Install from Source with Cargo
 
