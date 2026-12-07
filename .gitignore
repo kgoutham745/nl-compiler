@@ -1,0 +1,10 @@
+/target
+.nl-cache/
+.nl-build/
+dist/
+**/*.exe
+.env
+.env.*
+*.key
+.nl/
+secrets.toml

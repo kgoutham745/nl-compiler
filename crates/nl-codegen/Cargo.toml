@@ -1,0 +1,12 @@
+[package]
+name = "nl-codegen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nl-config = { path = "../nl-config" }
+nl-ir = { path = "../nl-ir" }
+nl-runtime = { path = "../nl-runtime" }
+serde = { workspace = true }
+thiserror = { workspace = true }

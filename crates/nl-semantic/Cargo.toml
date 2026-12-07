@@ -1,0 +1,12 @@
+[package]
+name = "nl-semantic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nl-config = { path = "../nl-config" }
+nl-diagnostics = { path = "../nl-diagnostics" }
+nl-ir = { path = "../nl-ir" }
+serde = { workspace = true }
+serde_json = { workspace = true }

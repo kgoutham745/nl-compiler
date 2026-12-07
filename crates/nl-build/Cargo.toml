@@ -1,0 +1,19 @@
+[package]
+name = "nl-build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nl-cache = { path = "../nl-cache" }
+nl-codegen = { path = "../nl-codegen" }
+nl-config = { path = "../nl-config" }
+nl-diagnostics = { path = "../nl-diagnostics" }
+nl-frontend = { path = "../nl-frontend" }
+nl-ir = { path = "../nl-ir" }
+nl-llm = { path = "../nl-llm" }
+nl-semantic = { path = "../nl-semantic" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }

@@ -1,0 +1,23 @@
+[package]
+name = "multi_file_demo"
+version = "0.1.0"
+entry = "src/main.nl"
+description = "Multi-file NL project demonstrating structs, imports, and incremental caching"
+
+[compiler]
+release = false
+use_cache = true
+
+[llm]
+provider = "mock"
+temperature = 0.0
+max_repair_attempts = 3
+
+[security]
+allow_capabilities = ["process_args", "clock"]
+strict_capabilities = true
+forbid_unsafe_rust = true
+sandbox_env = true
+
+[dependencies]
+math = "src/math.nl"

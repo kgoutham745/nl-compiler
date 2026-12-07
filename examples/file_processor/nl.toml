@@ -1,0 +1,10 @@
+[package]
+name = "file_processor"
+version = "0.1.0"
+entry = "main.nl"
+
+[security]
+allow_capabilities = ["fs_read", "fs_write"]
+strict_capabilities = true
+forbid_unsafe_rust = true
+sandbox_env = true

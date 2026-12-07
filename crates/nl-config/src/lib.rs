@@ -1,0 +1,380 @@
+use nl_ir::Capability;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("failed to read config `{path}`: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
+    #[error("failed to parse TOML config `{path}`: {source}")]
+    Parse {
+        path: String,
+        source: toml::de::Error,
+    },
+    #[error("invalid configuration: {0}")]
+    Validation(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderKind {
+    #[default]
+    Mock,
+    OpenAi,
+    Gemini,
+    Ollama,
+    OpenAiCompatible,
+}
+
+impl ProviderKind {
+    pub fn from_str_loose(s: &str) -> Result<Self, ConfigError> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "mock" | "offline" | "deterministic" => Ok(ProviderKind::Mock),
+            "openai" => Ok(ProviderKind::OpenAi),
+            "gemini" | "google" => Ok(ProviderKind::Gemini),
+            "ollama" => Ok(ProviderKind::Ollama),
+            "openai-compatible" | "openai_compatible" | "compat" => {
+                Ok(ProviderKind::OpenAiCompatible)
+            }
+            other => Err(ConfigError::Validation(format!(
+                "unknown LLM provider `{other}` (expected: mock, openai, gemini, ollama, openai_compatible)"
+            ))),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ProviderKind::Mock => "mock",
+            ProviderKind::OpenAi => "openai",
+            ProviderKind::Gemini => "gemini",
+            ProviderKind::Ollama => "ollama",
+            ProviderKind::OpenAiCompatible => "openai_compatible",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PackageConfig {
+    pub name: String,
+    pub version: String,
+    pub entry: String,
+    pub description: Option<String>,
+}
+
+impl Default for PackageConfig {
+    fn default() -> Self {
+        Self {
+            name: "nl_app".to_string(),
+            version: "0.1.0".to_string(),
+            entry: "main.nl".to_string(),
+            description: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CompilerConfig {
+    pub release: bool,
+    pub cache_dir: String,
+    pub build_dir: String,
+    pub output_dir: String,
+    pub emit_ir: bool,
+    pub emit_rust: bool,
+    pub target_triple: Option<String>,
+    pub use_cache: bool,
+}
+
+impl Default for CompilerConfig {
+    fn default() -> Self {
+        Self {
+            release: false,
+            cache_dir: ".nl-cache".to_string(),
+            build_dir: ".nl-build".to_string(),
+            output_dir: "dist".to_string(),
+            emit_ir: true,
+            emit_rust: true,
+            target_triple: None,
+            use_cache: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LlmConfig {
+    pub provider: ProviderKind,
+    pub model: String,
+    pub endpoint: Option<String>,
+    pub api_key_env: Option<String>,
+    pub temperature: f32,
+    pub max_repair_attempts: usize,
+    pub timeout_secs: u64,
+}
+
+impl Default for LlmConfig {
+    fn default() -> Self {
+        Self {
+            provider: ProviderKind::Mock,
+            model: "deterministic-nl-v1".to_string(),
+            endpoint: None,
+            api_key_env: None,
+            temperature: 0.0,
+            max_repair_attempts: 3,
+            timeout_secs: 60,
+        }
+    }
+}
+
+impl LlmConfig {
+    pub fn effective_endpoint(&self) -> String {
+        if let Some(ep) = &self.endpoint {
+            return ep.trim_end_matches('/').to_string();
+        }
+        match self.provider {
+            ProviderKind::OpenAi | ProviderKind::OpenAiCompatible => {
+                "https://api.openai.com/v1".to_string()
+            }
+            ProviderKind::Gemini => {
+                "https://generativelanguage.googleapis.com/v1beta".to_string()
+            }
+            ProviderKind::Ollama => std::env::var("OLLAMA_HOST")
+                .unwrap_or_else(|_| "http://127.0.0.1:11434".to_string())
+                .trim_end_matches('/')
+                .to_string(),
+            ProviderKind::Mock => "mock://local".to_string(),
+        }
+    }
+
+    pub fn effective_model(&self) -> String {
+        if !self.model.is_empty() && self.model != "deterministic-nl-v1" {
+            return self.model.clone();
+        }
+        match self.provider {
+            ProviderKind::OpenAi => "gpt-4o-mini".to_string(),
+            ProviderKind::Gemini => "gemini-2.5-flash".to_string(),
+            ProviderKind::Ollama => "qwen2.5-coder:7b".to_string(),
+            ProviderKind::OpenAiCompatible => self.model.clone(),
+            ProviderKind::Mock => "deterministic-nl-v1".to_string(),
+        }
+    }
+
+    pub fn resolve_api_key(&self) -> Option<String> {
+        if let Some(env_name) = &self.api_key_env {
+            if let Ok(val) = std::env::var(env_name) {
+                if !val.trim().is_empty() {
+                    return Some(val);
+                }
+            }
+        }
+        if let Ok(val) = std::env::var("NL_LLM_API_KEY") {
+            if !val.trim().is_empty() {
+                return Some(val);
+            }
+        }
+        match self.provider {
+            ProviderKind::OpenAi | ProviderKind::OpenAiCompatible => {
+                std::env::var("OPENAI_API_KEY").ok().filter(|s| !s.is_empty())
+            }
+            ProviderKind::Gemini => std::env::var("GEMINI_API_KEY")
+                .or_else(|_| std::env::var("GOOGLE_API_KEY"))
+                .ok()
+                .filter(|s| !s.is_empty()),
+            ProviderKind::Ollama | ProviderKind::Mock => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SecurityConfig {
+    /// Capabilities granted to the compiled program (`fs_read`, `fs_write`, `env_read`, `process_args`, `clock`).
+    pub allow_capabilities: Vec<Capability>,
+    /// If true, any capability used in IR must be explicitly listed in `allow_capabilities`.
+    pub strict_capabilities: bool,
+    /// If true, `#![forbid(unsafe_code)]` is enforced in generated Rust code.
+    pub forbid_unsafe_rust: bool,
+    /// When running via `nlc run`, clears inherited environment except `allow_env_vars`.
+    pub sandbox_env: bool,
+    pub allow_env_vars: Vec<String>,
+    /// Maximum execution timeout in seconds for `nlc run` (0 = unlimited).
+    pub run_timeout_secs: u64,
+}
+
+impl Default for SecurityConfig {
+    fn default() -> Self {
+        Self {
+            allow_capabilities: vec![Capability::ProcessArgs, Capability::Clock],
+            strict_capabilities: true,
+            forbid_unsafe_rust: true,
+            sandbox_env: true,
+            allow_env_vars: vec![],
+            run_timeout_secs: 30,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DependencySpec {
+    PathString(String),
+    Detailed {
+        path: Option<String>,
+        version: Option<String>,
+    },
+}
+
+impl DependencySpec {
+    pub fn local_path(&self) -> Option<&str> {
+        match self {
+            DependencySpec::PathString(p) => Some(p.as_str()),
+            DependencySpec::Detailed { path, .. } => path.as_deref(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct NlManifest {
+    pub package: PackageConfig,
+    pub compiler: CompilerConfig,
+    pub llm: LlmConfig,
+    pub security: SecurityConfig,
+    pub dependencies: BTreeMap<String, DependencySpec>,
+}
+
+impl NlManifest {
+    pub fn load_from_file(path: &Path) -> Result<Self, ConfigError> {
+        let content = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
+            path: path.display().to_string(),
+            source,
+        })?;
+        toml::from_str(&content).map_err(|source| ConfigError::Parse {
+            path: path.display().to_string(),
+            source,
+        })
+    }
+
+    pub fn load_with_base(path: &Path, global_llm: Option<&LlmConfig>) -> Result<Self, ConfigError> {
+        let content = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
+            path: path.display().to_string(),
+            source,
+        })?;
+        let raw_table: toml::Value = toml::from_str(&content).map_err(|source| ConfigError::Parse {
+            path: path.display().to_string(),
+            source,
+        })?;
+        let has_llm_section = raw_table.get("llm").is_some();
+        let mut parsed: Self = raw_table.try_into().map_err(|source| ConfigError::Parse {
+            path: path.display().to_string(),
+            source,
+        })?;
+        if !has_llm_section {
+            if let Some(llm) = global_llm {
+                parsed.llm = llm.clone();
+            }
+        }
+        Ok(parsed)
+    }
+
+    /// Loads project config from `project_dir/nl.toml` if present, or synthesizes
+    /// defaults for a standalone `.nl` file. Also applies environment overrides.
+    pub fn resolve(input_path: &Path, explicit_config: Option<&Path>) -> Result<(Self, PathBuf, PathBuf), ConfigError> {
+        let mut manifest = Self::default();
+        let mut global_llm: Option<LlmConfig> = None;
+
+        // Optional user global config (~/.nl/config.toml)
+        if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+            let global_cfg = PathBuf::from(home).join(".nl").join("config.toml");
+            if global_cfg.exists() {
+                if let Ok(global) = Self::load_from_file(&global_cfg) {
+                    manifest.llm = global.llm.clone();
+                    global_llm = Some(global.llm);
+                }
+            }
+        }
+
+        let (project_root, entry_file) = if input_path.is_dir() {
+            let cfg_path = explicit_config
+                .map(PathBuf::from)
+                .unwrap_or_else(|| input_path.join("nl.toml"));
+            if cfg_path.exists() {
+                manifest = Self::load_with_base(&cfg_path, global_llm.as_ref())?;
+            }
+            let entry = input_path.join(&manifest.package.entry);
+            (input_path.to_path_buf(), entry)
+        } else {
+            let parent = input_path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."))
+                .to_path_buf();
+            let cfg_path = explicit_config
+                .map(PathBuf::from)
+                .unwrap_or_else(|| parent.join("nl.toml"));
+            if cfg_path.exists() {
+                manifest = Self::load_with_base(&cfg_path, global_llm.as_ref())?;
+            } else {
+                let stem = input_path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("nl_app")
+                    .replace('-', "_");
+                manifest.package.name = stem;
+                manifest.package.entry = input_path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("main.nl")
+                    .to_string();
+            }
+            (parent, input_path.to_path_buf())
+        };
+
+        manifest.apply_env_overrides()?;
+        manifest.validate()?;
+        Ok((manifest, project_root, entry_file))
+    }
+
+    pub fn apply_env_overrides(&mut self) -> Result<(), ConfigError> {
+        if let Ok(provider) = std::env::var("NL_LLM_PROVIDER") {
+            if !provider.trim().is_empty() {
+                self.llm.provider = ProviderKind::from_str_loose(&provider)?;
+            }
+        }
+        if let Ok(model) = std::env::var("NL_LLM_MODEL") {
+            if !model.trim().is_empty() {
+                self.llm.model = model;
+            }
+        }
+        if let Ok(endpoint) = std::env::var("NL_LLM_ENDPOINT") {
+            if !endpoint.trim().is_empty() {
+                self.llm.endpoint = Some(endpoint);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if self.package.name.trim().is_empty() {
+            return Err(ConfigError::Validation(
+                "package.name must not be empty".to_string(),
+            ));
+        }
+        if !(0.0..=2.0).contains(&self.llm.temperature) {
+            return Err(ConfigError::Validation(
+                "llm.temperature must be between 0.0 and 2.0".to_string(),
+            ));
+        }
+        if self.llm.max_repair_attempts > 10 {
+            return Err(ConfigError::Validation(
+                "llm.max_repair_attempts cannot exceed 10".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}

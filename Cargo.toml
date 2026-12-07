@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/nl-ir",
+    "crates/nl-diagnostics",
+    "crates/nl-config",
+    "crates/nl-frontend",
+    "crates/nl-runtime",
+    "crates/nl-semantic",
+    "crates/nl-codegen",
+    "crates/nl-llm",
+    "crates/nl-cache",
+    "crates/nl-build",
+    "crates/nl-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["NL Compiler Contributors"]
+repository = "https://github.com/nl-lang/nl-lang-rust"
+
+[workspace.dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive", "env"] }
+colored = "3.1"
+hex = "0.4"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+thiserror = "2.0"
+tokio = { version = "1.40", features = ["full"] }
+toml = "0.8"
