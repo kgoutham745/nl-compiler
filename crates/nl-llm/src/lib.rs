@@ -12,7 +12,7 @@ use std::pin::Pin;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LlmError {
-    #[error("missing API key for provider `{provider}` (set `{hint}` / `NL_LLM_API_KEY`, put it in `.env`, or set `[llm].api_key` in `nl.toml` / `~/.nl/config.toml`)")]
+    #[error("missing API key for provider `{provider}` (run `nlc llm-setup`, set `{hint}`, or put `{hint}=...` in `.env` / `~/.nl/config.toml`)")]
     MissingApiKey { provider: String, hint: String },
     #[error("HTTP request to LLM provider failed: {0}")]
     Http(#[from] reqwest::Error),
@@ -57,7 +57,8 @@ pub fn create_provider(config: &LlmConfig) -> Result<Box<dyn LlmProvider>, LlmEr
                 hint: config
                     .api_key_env
                     .clone()
-                    .unwrap_or_else(|| "OPENAI_API_KEY".to_string()),
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| "NLC_LLM_API_KEY".to_string()),
             })?;
             Ok(Box::new(providers::OpenAiProvider::new(
                 config.effective_endpoint(),
@@ -73,7 +74,8 @@ pub fn create_provider(config: &LlmConfig) -> Result<Box<dyn LlmProvider>, LlmEr
                 hint: config
                     .api_key_env
                     .clone()
-                    .unwrap_or_else(|| "GEMINI_API_KEY".to_string()),
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| "NLC_LLM_API_KEY".to_string()),
             })?;
             Ok(Box::new(providers::GeminiProvider::new(
                 config.effective_endpoint(),

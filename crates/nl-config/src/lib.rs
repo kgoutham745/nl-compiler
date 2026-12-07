@@ -134,6 +134,15 @@ impl Default for LlmConfig {
 }
 
 impl LlmConfig {
+    pub fn default_model_for(provider: ProviderKind) -> &'static str {
+        match provider {
+            ProviderKind::OpenAi | ProviderKind::OpenAiCompatible => "gpt-4o-mini",
+            ProviderKind::Gemini => "gemini-2.5-flash",
+            ProviderKind::Ollama => "qwen2.5-coder:7b",
+            ProviderKind::Mock => "deterministic-nl-v1",
+        }
+    }
+
     pub fn effective_endpoint(&self) -> String {
         if let Some(ep) = &self.endpoint {
             return ep.trim_end_matches('/').to_string();
@@ -167,17 +176,25 @@ impl LlmConfig {
     }
 
     pub fn resolve_api_key(&self) -> Option<String> {
+        if let Some(env_name) = &self.api_key_env {
+            let env_name = env_name.trim();
+            if !env_name.is_empty() {
+                if let Ok(val) = std::env::var(env_name) {
+                    if !val.trim().is_empty() {
+                        return Some(val);
+                    }
+                }
+            }
+        }
+        if let Ok(val) = std::env::var("NLC_LLM_API_KEY") {
+            if !val.trim().is_empty() {
+                return Some(val);
+            }
+        }
         if let Some(key) = &self.api_key {
             let trimmed = key.trim();
             if !trimmed.is_empty() {
                 return Some(trimmed.to_string());
-            }
-        }
-        if let Some(env_name) = &self.api_key_env {
-            if let Ok(val) = std::env::var(env_name) {
-                if !val.trim().is_empty() {
-                    return Some(val);
-                }
             }
         }
         if let Ok(val) = std::env::var("NL_LLM_API_KEY") {
@@ -282,40 +299,90 @@ impl NlManifest {
             path: path.display().to_string(),
             source,
         })?;
+        // Project `nl.toml` must not carry or override `api_key`; keys come from
+        // `NLC_LLM_API_KEY` (env / `.env`) or global `~/.nl/config.toml`.
+        if parsed
+            .llm
+            .api_key
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|k| !k.is_empty())
+        {
+            eprintln!(
+                "warning: ignoring `[llm].api_key` in `{}`; set `NLC_LLM_API_KEY` or run `nlc llm-setup`",
+                path.display()
+            );
+        }
+        parsed.llm.api_key = None;
+
         if !has_llm_section {
             if let Some(llm) = global_llm {
                 parsed.llm = llm.clone();
             }
         } else if let Some(llm) = global_llm {
-            let local_key_empty = parsed
-                .llm
-                .api_key
-                .as_deref()
-                .map(str::trim)
-                .unwrap_or("")
-                .is_empty();
-            if local_key_empty && parsed.llm.provider == llm.provider {
+            if parsed.llm.provider == llm.provider {
                 parsed.llm.api_key = llm.api_key.clone();
             }
         }
         Ok(parsed)
     }
 
+    pub fn global_config_path() -> Option<PathBuf> {
+        std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(|home| PathBuf::from(home).join(".nl").join("config.toml"))
+    }
+
+    pub fn load_global_llm() -> Option<LlmConfig> {
+        let cfg = Self::global_config_path()?;
+        if !cfg.exists() {
+            return None;
+        }
+        Self::load_from_file(&cfg).ok().map(|m| m.llm)
+    }
+
+    pub fn save_global_llm(llm: &LlmConfig) -> Result<PathBuf, ConfigError> {
+        let path = Self::global_config_path().ok_or_else(|| {
+            ConfigError::Validation(
+                "could not locate home directory (`USERPROFILE` or `HOME`) for `~/.nl/config.toml`"
+                    .to_string(),
+            )
+        })?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|source| ConfigError::Io {
+                path: parent.display().to_string(),
+                source,
+            })?;
+        }
+
+        #[derive(Serialize)]
+        struct GlobalCfgFile<'a> {
+            llm: &'a LlmConfig,
+        }
+
+        let toml_text = toml::to_string_pretty(&GlobalCfgFile { llm })
+            .map_err(|e| ConfigError::Validation(format!("failed to serialize global config: {e}")))?;
+        std::fs::write(&path, toml_text).map_err(|source| ConfigError::Io {
+            path: path.display().to_string(),
+            source,
+        })?;
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
+
+        Ok(path)
+    }
+
     /// Loads project config from `project_dir/nl.toml` if present, or synthesizes
     /// defaults for a standalone `.nl` file. Also applies environment overrides.
     pub fn resolve(input_path: &Path, explicit_config: Option<&Path>) -> Result<(Self, PathBuf, PathBuf), ConfigError> {
         let mut manifest = Self::default();
-        let mut global_llm: Option<LlmConfig> = None;
-
-        // Optional user global config (~/.nl/config.toml)
-        if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
-            let global_cfg = PathBuf::from(home).join(".nl").join("config.toml");
-            if global_cfg.exists() {
-                if let Ok(global) = Self::load_from_file(&global_cfg) {
-                    manifest.llm = global.llm.clone();
-                    global_llm = Some(global.llm);
-                }
-            }
+        let global_llm = Self::load_global_llm();
+        if let Some(llm) = &global_llm {
+            manifest.llm = llm.clone();
         }
 
         let (project_root, entry_file) = if input_path.is_dir() {
@@ -361,17 +428,17 @@ impl NlManifest {
     }
 
     pub fn apply_env_overrides(&mut self) -> Result<(), ConfigError> {
-        if let Ok(provider) = std::env::var("NL_LLM_PROVIDER") {
+        if let Ok(provider) = std::env::var("NLC_LLM_PROVIDER").or_else(|_| std::env::var("NL_LLM_PROVIDER")) {
             if !provider.trim().is_empty() {
                 self.llm.provider = ProviderKind::from_str_loose(&provider)?;
             }
         }
-        if let Ok(model) = std::env::var("NL_LLM_MODEL") {
+        if let Ok(model) = std::env::var("NLC_LLM_MODEL").or_else(|_| std::env::var("NL_LLM_MODEL")) {
             if !model.trim().is_empty() {
                 self.llm.model = model;
             }
         }
-        if let Ok(endpoint) = std::env::var("NL_LLM_ENDPOINT") {
+        if let Ok(endpoint) = std::env::var("NLC_LLM_ENDPOINT").or_else(|_| std::env::var("NL_LLM_ENDPOINT")) {
             if !endpoint.trim().is_empty() {
                 self.llm.endpoint = Some(endpoint);
             }
@@ -426,17 +493,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn resolves_inline_api_key_or_falls_back_when_empty() {
+    fn resolves_global_api_key_and_rejects_nl_toml_override() {
         let mut cfg = LlmConfig {
             provider: ProviderKind::Gemini,
-            api_key: Some("inline-secret".to_string()),
+            api_key: Some("global-secret".to_string()),
             ..Default::default()
         };
-        assert_eq!(cfg.resolve_api_key().as_deref(), Some("inline-secret"));
+        assert_eq!(cfg.resolve_api_key().as_deref(), Some("global-secret"));
 
         cfg.api_key = Some("".to_string());
         cfg.api_key_env = Some("NONEXISTENT_NL_TEST_VAR_XYZ".to_string());
-        // Empty inline api_key must not shadow env lookup
         assert_ne!(cfg.resolve_api_key().as_deref(), Some(""));
+
+        let dir = std::env::temp_dir().join("nl_config_no_toml_key_override");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let toml_path = dir.join("nl.toml");
+        std::fs::write(
+            &toml_path,
+            "[package]\nname = \"demo\"\n[llm]\nprovider = \"gemini\"\nmodel = \"gemini-2.5-flash\"\napi_key = \"should-be-ignored\"\n",
+        )
+        .unwrap();
+
+        let global = LlmConfig {
+            provider: ProviderKind::Gemini,
+            model: "gemini-2.5-flash".to_string(),
+            api_key: Some("from-global".to_string()),
+            ..Default::default()
+        };
+        let manifest = NlManifest::load_with_base(&toml_path, Some(&global)).unwrap();
+        assert_eq!(manifest.llm.api_key.as_deref(), Some("from-global"));
+
+        let manifest_no_global = NlManifest::load_with_base(&toml_path, None).unwrap();
+        assert_eq!(manifest_no_global.llm.api_key, None);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -32,7 +32,7 @@ The NL Compiler (`nlc`) is structured as a modular Cargo workspace with strict s
 
 - `crates/nl-ir`: Strongly typed JSON IR schema, canonical sorting, and prompt specification.
 - `crates/nl-diagnostics`: Rust-style colored & JSON compiler diagnostics (`E01xx` frontend, `E02xx` symbols, `E03xx` types, `E04xx` security).
-- `crates/nl-config`: `nl.toml` manifest, `~/.nl/config.toml` global defaults, env overrides, provider settings, security policies.
+- `crates/nl-config`: `nl.toml` manifest, `~/.nl/config.toml` global LLM defaults (`provider`, `model`, `api_key`), `NLC_LLM_API_KEY` / `.env` overrides, and security policies (inline `api_key` in `nl.toml` is ignored).
 - `crates/nl-frontend`: `.nl` preprocessor, span tracking, import path confinement, topological dependency graph.
 - `crates/nl-llm`: `LlmProvider` trait, HTTP clients for OpenAI, Gemini, Ollama, OpenAI-compatible APIs, and an offline deterministic `MockProvider`.
 - `crates/nl-semantic`: Type inference/checking, mutability/return checks, security policy verification, and `rustc` JSON error analyzer.
@@ -40,4 +40,4 @@ The NL Compiler (`nlc`) is structured as a modular Cargo workspace with strict s
 - `crates/nl-runtime`: Safe std-only runtime (`nl_print`, `nl_fs_*`, `nl_list_*`, `nl_map_*`, `NlAdd`, `NlIndex`).
 - `crates/nl-cache`: SHA-256 content-addressed IR cache and build fingerprinting for incremental builds.
 - `crates/nl-build`: Pipeline orchestrator, bounded LLM repair loop, Cargo runner, and sandboxed binary executor.
-- `crates/nl-cli`: `nlc` CLI exposing `build`, `run`, `check`, `transpile`, and `inspect`.
+- `crates/nl-cli`: `nlc` CLI exposing `new`, `init`, `build`, `run`, `check`, `transpile`, `inspect`, `clean`, `llm-setup`, `llm-test`, `version`, and `update`, plus first-run interactive setup when `~/.nl/config.toml` is absent.

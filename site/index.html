@@ -15,7 +15,7 @@
       <a href="#top" class="brand">
         <img class="brand-badge-img" src="favicon.svg" alt="nlc logo" width="32" height="32" />
         <span class="brand-title">nlc</span>
-        <span class="brand-tag">v0.1.2</span>
+        <span class="brand-tag">v0.1.3</span>
       </a>
       <nav class="nav">
         <a href="#download">Download</a>
@@ -46,7 +46,7 @@
           </div>
           <div class="hero-metrics">
             <div class="metric"><strong>11</strong><span>Workspace Crates</span></div>
-            <div class="metric"><strong>10</strong><span>CLI Commands</span></div>
+            <div class="metric"><strong>12</strong><span>CLI Commands</span></div>
             <div class="metric"><strong>4</strong><span>LLM Backends + Mock</span></div>
             <div class="metric"><strong>MIT</strong><span>Open Source</span></div>
           </div>
@@ -182,7 +182,7 @@ cd my_app &amp;&amp; nlc run</code></pre>
         <div class="crate-grid">
           <div class="crate-card"><h3>nl-ir</h3><p>Closed, strongly typed JSON AST (<code>NlModuleIr</code>, <code>NlStmt</code>, <code>NlExpr</code>, <code>NlBuiltin</code>), schema versioning, and canonical sorting.</p></div>
           <div class="crate-card"><h3>nl-diagnostics</h3><p>Rust-style diagnostics (<code>E01xx</code>–<code>E04xx</code>) with source spans, module context, hints, colored output, and JSON mode.</p></div>
-          <div class="crate-card"><h3>nl-config</h3><p>Loads <code>nl.toml</code>, global <code>~/.nl/config.toml</code> defaults, <code>.env</code>, env overrides, and capability security policies.</p></div>
+          <div class="crate-card"><h3>nl-config</h3><p>Loads <code>nl.toml</code>, global <code>~/.nl/config.toml</code> credentials, <code>NLC_LLM_API_KEY</code> / <code>.env</code> overrides, and capability security policies.</p></div>
           <div class="crate-card"><h3>nl-frontend</h3><p>Parses <code>@module</code>, <code>@import</code>, and <code>@require</code> directives, confines import paths, and detects cycles.</p></div>
           <div class="crate-card"><h3>nl-llm</h3><p>Unified <code>LlmProvider</code> trait for Gemini, OpenAI, Ollama, OpenAI-compatible endpoints, and deterministic offline <code>MockProvider</code>.</p></div>
           <div class="crate-card"><h3>nl-semantic</h3><p>Type inference, mutability, cross-module encapsulation (<code>E0357</code>), capability gating, and <code>rustc</code> JSON error analysis.</p></div>
@@ -190,7 +190,7 @@ cd my_app &amp;&amp; nlc run</code></pre>
           <div class="crate-card"><h3>nl-runtime</h3><p>Zero-dependency <code>std</code> runtime embedded into generated binaries for safe I/O, strings, collections, math, and FS ops.</p></div>
           <div class="crate-card"><h3>nl-cache</h3><p>SHA-256 content-addressed IR cache keyed on normalized source, model, schema version, and dependency hashes.</p></div>
           <div class="crate-card"><h3>nl-build</h3><p>Orchestrates compilation, live progress output, bounded repair loops, Cargo builds, and sandboxed binary execution.</p></div>
-          <div class="crate-card"><h3>nl-cli</h3><p>The <code>nlc</code> CLI exposing <code>new</code>, <code>init</code>, <code>build</code>, <code>run</code>, <code>check</code>, <code>transpile</code>, <code>inspect</code>, <code>clean</code>, <code>version</code>, and <code>update</code>.</p></div>
+          <div class="crate-card"><h3>nl-cli</h3><p>The <code>nlc</code> CLI exposing <code>new</code>, <code>init</code>, <code>build</code>, <code>run</code>, <code>check</code>, <code>transpile</code>, <code>inspect</code>, <code>clean</code>, <code>llm-setup</code>, <code>llm-test</code>, <code>version</code>, and <code>update</code>.</p></div>
         </div>
       </div>
     </section>
@@ -199,38 +199,39 @@ cd my_app &amp;&amp; nlc run</code></pre>
       <div class="container two-col">
         <div>
           <h2>Quick Start</h2>
-          <p class="sub">Scaffold a project with <code>nlc new</code> or run the 6-module <code>ecommerce_system</code> example.</p>
-          <pre class="block-code"><code># 1. Create a new NL project (generates nl.toml + src/main.nl)
+          <p class="sub">First-run setup prompts for provider, model, and API key—or run <code>nlc llm-setup</code> and <code>nlc llm-test</code> anytime.</p>
+          <pre class="block-code"><code># 1. Configure &amp; verify your LLM provider, model, and API key
+nlc llm-setup
+nlc llm-test
+
+# 2. Or supply the key via NLC_LLM_API_KEY (shell or .env)
+export NLC_LLM_API_KEY="your-key"
+
+# 3. Create, build &amp; run an NL project
 nlc new my_app
-cd my_app
-
-# 2. Set your LLM provider key (or configure nl.toml / .env)
-export GEMINI_API_KEY="your-key"
-
-# 3. Build &amp; run
-nlc run
+cd my_app &amp;&amp; nlc run
 
 # Or try the multi-file OOP example in the repo:
-nlc build examples/ecommerce_system
 nlc run examples/ecommerce_system</code></pre>
         </div>
         <div>
           <h2>Project Manifest (<code>nl.toml</code>)</h2>
-          <p class="sub">Configure your model, provider, API key, and runtime capability permissions per project.</p>
-          <pre class="block-code"><code>[project]
+          <p class="sub">Configure project metadata, LLM overrides, and capabilities without storing inline API keys.</p>
+          <pre class="block-code"><code>[package]
 name = "my_app"
 version = "0.1.0"
 entry = "src/main.nl"
 
 [llm]
 provider = "gemini" # gemini | openai | ollama | openai_compatible | mock
-model = "gemini-3.5-flash-lite"
-# api_key = "..."  # or use .env / GEMINI_API_KEY / ~/.nl/config.toml
+model = "gemini-2.5-flash"
+api_key_env = "NLC_LLM_API_KEY"
 
 [security]
-allow_network = false
-allow_fs_read = false
-allow_fs_write = false</code></pre>
+allow_capabilities = ["process_args", "clock"]
+strict_capabilities = true
+forbid_unsafe_rust = true
+sandbox_env = true</code></pre>
         </div>
       </div>
     </section>
@@ -239,10 +240,13 @@ allow_fs_write = false</code></pre>
       <div class="container">
         <div class="section-head">
           <h2>CLI Commands</h2>
-          <p>Every stage from scaffolding and compilation to inspection, cleanup, and self-updating.</p>
+          <p>Every stage from first-time LLM setup and scaffolding to compilation, inspection, and self-updating.</p>
         </div>
         <div class="cmd-grid">
-          <div class="cmd-item"><code>nlc new &lt;name&gt; | init</code><span>Scaffolds <code>nl.toml</code> (provider, model, <code>api_key</code>), <code>src/main.nl</code>, and <code>.gitignore</code>.</span></div>
+          <div class="cmd-item"><code>nlc llm-setup [--provider]</code><span>Configures or updates global provider, model, and API key in <code>~/.nl/config.toml</code>.</span></div>
+          <div class="cmd-item"><code>nlc llm-test [--path] [--json]</code><span>Verifies LLM provider, model, and API key connectivity against a live IR ping.</span></div>
+          <div class="cmd-item"><code>nlc new &lt;name&gt;</code><span>Creates a new project with <code>nl.toml</code>, <code>src/main.nl</code>, and <code>.gitignore</code>.</span></div>
+          <div class="cmd-item"><code>nlc init [path] [--force]</code><span>Initializes an existing directory with <code>nl.toml</code> and starter <code>.nl</code> source.</span></div>
           <div class="cmd-item"><code>nlc build &lt;path&gt; [--release]</code><span>Compiles <code>.nl</code> project into native executable with live status output.</span></div>
           <div class="cmd-item"><code>nlc run &lt;path&gt; [-- args...]</code><span>Incrementally compiles and runs inside a sandboxed environment.</span></div>
           <div class="cmd-item"><code>nlc check &lt;path&gt; [--json]</code><span>Validates types, encapsulation, capabilities, and Rust compilation.</span></div>

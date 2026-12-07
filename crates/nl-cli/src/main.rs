@@ -1,3 +1,4 @@
+mod llm_setup;
 mod self_update;
 
 use anyhow::Result;
@@ -165,6 +166,48 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Configure or change global LLM provider, model, and API key (`~/.nl/config.toml`)
+    LlmSetup {
+        /// LLM provider (`mock`, `openai`, `gemini`, `ollama`, `openai_compatible`)
+        #[arg(long)]
+        provider: Option<String>,
+        /// Default LLM model name
+        #[arg(long)]
+        model: Option<String>,
+        /// API key to store in `~/.nl/config.toml`
+        #[arg(long)]
+        api_key: Option<String>,
+        /// Custom endpoint URL (for `ollama` or `openai_compatible`)
+        #[arg(long)]
+        endpoint: Option<String>,
+        /// Clear any stored API key from `~/.nl/config.toml` (fall back to `NLC_LLM_API_KEY`)
+        #[arg(long)]
+        clear_api_key: bool,
+        /// Show current global LLM configuration (with key masked)
+        #[arg(long)]
+        show: bool,
+        /// Verify the configuration with `nlc llm-test` immediately after saving
+        #[arg(long)]
+        test: bool,
+    },
+    /// Verify the configured LLM provider, model, and API key connectivity
+    LlmTest {
+        /// Optional path to `.nl` file or project directory containing `nl.toml`
+        #[arg(long)]
+        path: Option<PathBuf>,
+        /// Explicit path to `nl.toml` config file
+        #[arg(long)]
+        config: Option<PathBuf>,
+        /// Override LLM provider for this test
+        #[arg(long)]
+        provider: Option<String>,
+        /// Override LLM model name for this test
+        #[arg(long)]
+        model: Option<String>,
+        /// Format verification result as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Self-update `nlc` from GitHub Releases
     Update {
         /// Check for an available update without downloading
@@ -193,6 +236,10 @@ async fn main() -> ExitCode {
 }
 
 async fn run_cli(cli: Cli) -> Result<ExitCode> {
+    if !matches!(cli.command, Commands::LlmSetup { .. }) {
+        llm_setup::ensure_initialized_if_interactive()?;
+    }
+
     match cli.command {
         Commands::New {
             name,
@@ -508,6 +555,37 @@ async fn run_cli(cli: Cli) -> Result<ExitCode> {
             self_update::run_version_cmd(check, json).await?;
             Ok(ExitCode::SUCCESS)
         }
+        Commands::LlmSetup {
+            provider,
+            model,
+            api_key,
+            endpoint,
+            clear_api_key,
+            show,
+            test,
+        } => {
+            llm_setup::run_llm_setup_cmd(
+                provider,
+                model,
+                api_key,
+                endpoint,
+                clear_api_key,
+                show,
+                test,
+            )
+            .await?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::LlmTest {
+            path,
+            config,
+            provider,
+            model,
+            json,
+        } => {
+            llm_setup::run_llm_test_cmd(path, config, provider, model, json).await?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::Update { check, tag, force } => {
             self_update::run_update_cmd(check, tag.as_deref(), force).await?;
             Ok(ExitCode::SUCCESS)
@@ -593,12 +671,6 @@ fn scaffold_project(
             }
         });
 
-    let api_key_env = match provider {
-        ProviderKind::OpenAi | ProviderKind::OpenAiCompatible => "OPENAI_API_KEY",
-        ProviderKind::Gemini => "GEMINI_API_KEY",
-        ProviderKind::Ollama | ProviderKind::Mock => "NL_LLM_API_KEY",
-    };
-
     let nl_toml_path = target_dir.join("nl.toml");
     if nl_toml_path.exists() && !force {
         anyhow::bail!(
@@ -620,8 +692,7 @@ use_cache = true
 [llm]
 provider = "{}"
 model = "{model}"
-api_key = "" # Optional inline key (avoid committing secrets; prefer .env or {api_key_env})
-api_key_env = "{api_key_env}"
+api_key_env = "NLC_LLM_API_KEY"
 temperature = 0.0
 max_repair_attempts = 3
 

@@ -107,10 +107,13 @@ release = false
 use_cache = true
 
 [llm]
-provider = "mock" # or "openai", "gemini", "ollama", "openai_compatible"
-model = "gpt-4o-mini"
+provider = "gemini" # or "openai", "ollama", "openai_compatible", "mock"
+model = "gemini-2.5-flash"
+api_key_env = "NLC_LLM_API_KEY"
 temperature = 0.0
 max_repair_attempts = 3
+
+> **API Key Management:** Project `nl.toml` files do not override `api_key`. Run `nlc llm-setup` (or set `NLC_LLM_API_KEY` in your shell / `.env`) to configure your credentials globally in `~/.nl/config.toml`, and `nlc llm-test` to verify connectivity.
 
 [security]
 allow_capabilities = ["process_args", "clock"]

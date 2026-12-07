@@ -19,6 +19,7 @@ nl-config = { path = "../nl-config" }
 nl-diagnostics = { path = "../nl-diagnostics" }
 nl-frontend = { path = "../nl-frontend" }
 nl-ir = { path = "../nl-ir" }
+nl-llm = { path = "../nl-llm" }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
