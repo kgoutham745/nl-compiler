@@ -16,6 +16,7 @@
         <span class="brand-tag">v0.1.0</span>
       </a>
       <nav class="nav">
+        <a href="#download">Download</a>
         <a href="#pipeline">Pipeline</a>
         <a href="#examples">Examples</a>
         <a href="#architecture">Architecture</a>
@@ -34,16 +35,16 @@
           <div class="pill">Rust 2021 · Typed JSON IR · #![forbid(unsafe_code)]</div>
           <h1>Compile <span class="accent-nl">Natural Language</span> directly into <span class="accent-rust">Native Binaries</span>.</h1>
           <p class="lead">
-            <strong>NL Compiler (<code>nlc</code>)</strong> is a real programming language toolchain in Rust—not an unconstrained AI code generator. It parses <code>.nl</code> modules into a strongly typed JSON IR, enforces types and security capabilities, deterministically emits safe Rust, and compiles native executables (<code>.exe</code> / ELF) with Cargo.
+            <strong>NL Compiler (<code>nlc</code>)</strong> compiles pure braced <code>.nl</code> class blueprints and natural-language logic into a strongly typed JSON IR, enforces types, encapsulation, and capabilities, deterministically emits safe Rust, and builds native executables (<code>.exe</code> / ELF).
           </p>
           <div class="hero-actions">
-            <a href="#quickstart" class="btn btn-primary">Quick Start</a>
-            <a href="#examples" class="btn btn-secondary">Inspect IR &amp; Rust Output</a>
-            <a href="https://github.com/kgoutham745/nl-lang-rust" target="_blank" rel="noopener" class="btn btn-ghost">View Source</a>
+            <a href="#download" class="btn btn-primary">Download / Install nlc</a>
+            <a href="#examples" class="btn btn-secondary">Inspect OOP &amp; IR Output</a>
+            <a href="https://github.com/kgoutham745/nl-lang-rust/releases/latest" target="_blank" rel="noopener" class="btn btn-ghost">GitHub Releases ↗</a>
           </div>
           <div class="hero-metrics">
             <div class="metric"><strong>11</strong><span>Workspace Crates</span></div>
-            <div class="metric"><strong>5</strong><span>CLI Commands</span></div>
+            <div class="metric"><strong>8</strong><span>CLI Commands</span></div>
             <div class="metric"><strong>4</strong><span>LLM Backends + Mock</span></div>
             <div class="metric"><strong>MIT</strong><span>Open Source</span></div>
           </div>
@@ -52,19 +53,70 @@
         <div class="hero-terminal">
           <div class="terminal-bar">
             <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-            <span class="terminal-title">nlc — multi_file_project</span>
+            <span class="terminal-title">nlc — examples/ecommerce_system</span>
           </div>
-          <pre class="terminal-body"><code><span class="c-muted">$</span> nlc build examples/multi_file_project
-<span class="c-ok">Built</span> `multi_file_demo` -> examples/multi_file_project/dist/multi_file_demo.exe
-      <span class="c-muted">(387ms, cache hits: 2/2, repairs: 0)</span>
+          <pre class="terminal-body"><code><span class="c-muted">$</span> nlc build examples/ecommerce_system
+<span class="c-key">   Resolving</span> `ecommerce_system` (6 module(s), gemini / gemini-3.5-flash-lite)
+<span class="c-key">     Parsing</span> [1/6] `product` (src/product.nl) -> IR...
+<span class="c-ok">   Validated</span> [1/6] `product` (6 function(s), 2 struct(s))
+<span class="c-muted">   ...</span>
+<span class="c-key">   Compiling</span> native binary via Cargo (debug)...
+<span class="c-ok">Built</span> `ecommerce_system` -> examples/ecommerce_system/dist/ecommerce_system.exe
 
-<span class="c-muted">$</span> nlc run examples/multi_file_project
-19 + 23 = 42
-5! = 120
-Current unix timestamp = 1796619630
+<span class="c-muted">$</span> nlc run examples/ecommerce_system
+SKU-101: Mechanical Keyboard ($108, stock=5)
+SKU-303: Rust E-Book ($30, stock=999) [Digital: https://books.example/rust]
+Order ID: ORD-1001 · Subtotal: 188 · Final Total: 168 · Status: Confirmed
+[EMAIL] Order ORD-1001 confirmed for Alice
+[AUDIT] Order ORD-1001 confirmed for Alice</code></pre>
+        </div>
+      </div>
+    </section>
 
-<span class="c-muted">$</span> nlc check examples/hello.nl --json
-{ <span class="c-key">"status"</span>: <span class="c-str">"ok"</span>, <span class="c-key">"function_count"</span>: 1, <span class="c-key">"capabilities_used"</span>: [] }</code></pre>
+    <section id="download" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Download &amp; Install <code>nlc</code></h2>
+          <p>Get prebuilt native binaries from GitHub Releases or install directly via Cargo.</p>
+        </div>
+        <div class="download-grid">
+          <div class="download-card">
+            <div class="dl-os">Windows (x86_64)</div>
+            <h3>Native Windows Executable</h3>
+            <p>Standalone <code>nlc.exe</code> binary compiled in release mode, ready to add to your <code>PATH</code>.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc.exe">Download nlc.exe</a>
+              <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc-windows-x86_64.zip">Download .zip</a>
+            </div>
+            <pre class="mini-code"><code># PowerShell quick install
+irm https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc.exe -OutFile nlc.exe
+.\nlc.exe --help</code></pre>
+          </div>
+
+          <div class="download-card">
+            <div class="dl-os">Linux (x86_64)</div>
+            <h3>Native Linux Binary</h3>
+            <p>Standalone ELF binary compiled on Ubuntu x86_64 for native Linux toolchains.</p>
+            <div class="dl-actions">
+              <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc-linux-x86_64">Download Linux Binary</a>
+              <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc-linux-x86_64.tar.gz">Download .tar.gz</a>
+            </div>
+            <pre class="mini-code"><code># Bash quick install
+curl -fsSL https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc-linux-x86_64 -o nlc
+chmod +x nlc &amp;&amp; sudo mv nlc /usr/local/bin/</code></pre>
+          </div>
+
+          <div class="download-card">
+            <div class="dl-os">Cargo (Any OS)</div>
+            <h3>Build &amp; Install with Rust</h3>
+            <p>Compile directly from GitHub source with <code>cargo install</code> (requires Rust toolchain).</p>
+            <div class="dl-actions">
+              <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang-rust/releases/latest" target="_blank" rel="noopener">All Release Assets ↗</a>
+            </div>
+            <pre class="mini-code"><code>cargo install --git https://github.com/kgoutham745/nl-lang-rust.git nl-cli
+nlc new my_app
+cd my_app &amp;&amp; nlc run</code></pre>
+          </div>
         </div>
       </div>
     </section>
@@ -95,17 +147,18 @@ Current unix timestamp = 1796619630
     <section id="examples" class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <h2>From <code>.nl</code> Source to Typed IR &amp; Safe Rust</h2>
-          <p>Explore real examples compiled by <code>nlc</code>—zero arbitrary Rust strings in the IR.</p>
+          <h2>Multi-File OOP &amp; Design Patterns (<code>examples/ecommerce_system</code>)</h2>
+          <p>Each class lives in its own <code>.nl</code> file using pure braced syntax, <code>returns &lt;Type&gt;</code>, and <code>or error</code>—zero manual Rust written.</p>
         </div>
         <div class="example-tabs">
-          <button class="ex-tab active" data-example="hello">hello.nl (Loops &amp; Interpolation)</button>
-          <button class="ex-tab" data-example="multifile">multi_file_project (Modules &amp; Clock)</button>
-          <button class="ex-tab" data-example="fileproc">file_processor (Structs &amp; Capabilities)</button>
+          <button class="ex-tab active" data-example="product">product.nl (Encapsulation &amp; Inheritance)</button>
+          <button class="ex-tab" data-example="pricing">pricing.nl (Interface &amp; Strategy)</button>
+          <button class="ex-tab" data-example="order">order.nl (State &amp; Builder)</button>
+          <button class="ex-tab" data-example="main">main.nl (Facade &amp; Observer)</button>
         </div>
         <div class="code-trio">
           <div class="code-card">
-            <div class="code-head"><span>Natural Language (.nl)</span><span class="badge" id="ex-file-badge">examples/hello.nl</span></div>
+            <div class="code-head"><span>Natural Language (.nl)</span><span class="badge" id="ex-file-badge">src/product.nl</span></div>
             <pre><code id="ex-nl"></code></pre>
           </div>
           <div class="code-card">
@@ -129,15 +182,15 @@ Current unix timestamp = 1796619630
         <div class="crate-grid">
           <div class="crate-card"><h3>nl-ir</h3><p>Closed, strongly typed JSON AST (<code>NlModuleIr</code>, <code>NlStmt</code>, <code>NlExpr</code>, <code>NlBuiltin</code>), schema versioning, and canonical sorting.</p></div>
           <div class="crate-card"><h3>nl-diagnostics</h3><p>Rust-style diagnostics (<code>E01xx</code>–<code>E04xx</code>) with source spans, module context, hints, colored output, and JSON mode.</p></div>
-          <div class="crate-card"><h3>nl-config</h3><p>Loads <code>nl.toml</code>, global <code>~/.nl/config.toml</code> defaults, environment overrides, and capability security policies.</p></div>
+          <div class="crate-card"><h3>nl-config</h3><p>Loads <code>nl.toml</code>, global <code>~/.nl/config.toml</code> defaults, <code>.env</code>, env overrides, and capability security policies.</p></div>
           <div class="crate-card"><h3>nl-frontend</h3><p>Parses <code>@module</code>, <code>@import</code>, and <code>@require</code> directives, confines import paths, and detects cycles.</p></div>
-          <div class="crate-card"><h3>nl-llm</h3><p>Unified <code>LlmProvider</code> trait for OpenAI, Gemini, Ollama, OpenAI-compatible endpoints, and deterministic offline <code>MockProvider</code>.</p></div>
-          <div class="crate-card"><h3>nl-semantic</h3><p>Type inference, mutability &amp; return-path checks, capability gating, and <code>rustc --message-format=json</code> error analysis.</p></div>
+          <div class="crate-card"><h3>nl-llm</h3><p>Unified <code>LlmProvider</code> trait for Gemini, OpenAI, Ollama, OpenAI-compatible endpoints, and deterministic offline <code>MockProvider</code>.</p></div>
+          <div class="crate-card"><h3>nl-semantic</h3><p>Type inference, mutability, cross-module encapsulation (<code>E0357</code>), capability gating, and <code>rustc</code> JSON error analysis.</p></div>
           <div class="crate-card"><h3>nl-codegen</h3><p>Deterministically emits standalone Cargo projects with <code>#![forbid(unsafe_code)]</code> and <code>BTreeMap</code> ordering.</p></div>
           <div class="crate-card"><h3>nl-runtime</h3><p>Zero-dependency <code>std</code> runtime embedded into generated binaries for safe I/O, strings, collections, math, and FS ops.</p></div>
           <div class="crate-card"><h3>nl-cache</h3><p>SHA-256 content-addressed IR cache keyed on normalized source, model, schema version, and dependency hashes.</p></div>
-          <div class="crate-card"><h3>nl-build</h3><p>Orchestrates compilation, bounded LLM error-repair loops, Cargo builds, and sandboxed binary execution.</p></div>
-          <div class="crate-card"><h3>nl-cli</h3><p>The <code>nlc</code> command-line interface exposing <code>build</code>, <code>run</code>, <code>check</code>, <code>transpile</code>, and <code>inspect</code>.</p></div>
+          <div class="crate-card"><h3>nl-build</h3><p>Orchestrates compilation, live progress output, bounded repair loops, Cargo builds, and sandboxed binary execution.</p></div>
+          <div class="crate-card"><h3>nl-cli</h3><p>The <code>nlc</code> CLI exposing <code>new</code>, <code>init</code>, <code>build</code>, <code>run</code>, <code>check</code>, <code>transpile</code>, <code>inspect</code>, and <code>clean</code>.</p></div>
         </div>
       </div>
     </section>
@@ -146,28 +199,31 @@ Current unix timestamp = 1796619630
       <div class="container two-col">
         <div>
           <h2>Quick Start</h2>
-          <p class="sub">Build <code>nlc</code> from source and run the offline or LLM-backed examples in seconds.</p>
-          <pre class="block-code"><code># 1. Clone and build
-git clone https://github.com/kgoutham745/nl-lang-rust.git
-cd nl-lang-rust
-cargo build --release -p nl-cli
+          <p class="sub">Scaffold a project with <code>nlc new</code> or run the 6-module <code>ecommerce_system</code> example.</p>
+          <pre class="block-code"><code># 1. Create a new NL project (generates nl.toml + src/main.nl)
+nlc new my_app
+cd my_app
 
-# 2. Run offline with deterministic mock provider
-cargo run -p nl-cli -- run examples/hello.nl
-
-# 3. Run with Gemini, OpenAI, or Ollama
+# 2. Set your LLM provider key (or configure ~/.nl/config.toml / .env)
 export GEMINI_API_KEY="your-key"
-cargo run -p nl-cli -- run examples/file_processor \
-  --provider gemini --model gemini-3.5-flash-lite</code></pre>
+
+# 3. Build &amp; run
+nlc run
+
+# Or try the multi-file OOP example in the repo:
+nlc build examples/ecommerce_system
+nlc run examples/ecommerce_system</code></pre>
         </div>
         <div id="cli">
           <h2>CLI Commands</h2>
           <div class="cmd-list">
-            <div class="cmd-item"><code>nlc build &lt;path&gt; [--release] [-o dir]</code><span>Compiles <code>.nl</code> project into native executable.</span></div>
+            <div class="cmd-item"><code>nlc new &lt;name&gt; | nlc init [path]</code><span>Scaffolds <code>nl.toml</code> (provider, model, <code>api_key</code>), <code>src/main.nl</code>, and <code>.gitignore</code>.</span></div>
+            <div class="cmd-item"><code>nlc build &lt;path&gt; [--release] [-o dir]</code><span>Compiles <code>.nl</code> project into native executable with live status output.</span></div>
             <div class="cmd-item"><code>nlc run &lt;path&gt; [-- args...]</code><span>Incrementally compiles and runs inside a sandboxed environment.</span></div>
-            <div class="cmd-item"><code>nlc check &lt;path&gt; [--json]</code><span>Validates types, capabilities, and Rust compilation without linking.</span></div>
+            <div class="cmd-item"><code>nlc check &lt;path&gt; [--json]</code><span>Validates types, encapsulation, capabilities, and Rust compilation.</span></div>
             <div class="cmd-item"><code>nlc transpile &lt;path&gt; [-o dir]</code><span>Emits a standalone Rust Cargo project.</span></div>
             <div class="cmd-item"><code>nlc inspect &lt;path&gt; [--ir|--rust|--graph|--cache|--schema]</code><span>Inspects IR, generated Rust, dependency graph, or cache state.</span></div>
+            <div class="cmd-item"><code>nlc clean [path] [--cache|--build|--dist]</code><span>Removes cached IR, generated Rust build artifacts, and output binaries.</span></div>
           </div>
         </div>
       </div>
@@ -189,8 +245,8 @@ cargo run -p nl-cli -- run examples/file_processor \
             <p>Every generated Cargo crate forbids <code>unsafe</code> Rust and compiles with isolated <code>[workspace]</code> boundaries.</p>
           </div>
           <div class="sec-card">
-            <h3>Capability Gating</h3>
-            <p>Host builtins require explicit permission in <code>nl.toml</code> (<code>fs_read</code>, <code>fs_write</code>, <code>env_read</code>, <code>process_args</code>, <code>clock</code>) or fail with <code>E0401</code>.</p>
+            <h3>Capability &amp; Privacy Gating</h3>
+            <p>Host builtins require permission in <code>nl.toml</code> (<code>E0401</code>), and <code>private</code> class fields are enforced across modules (<code>E0357</code>).</p>
           </div>
           <div class="sec-card">
             <h3>Sandboxed Execution</h3>

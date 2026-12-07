@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+colored = { workspace = true }
 nl-cache = { path = "../nl-cache" }
 nl-codegen = { path = "../nl-codegen" }
 nl-config = { path = "../nl-config" }

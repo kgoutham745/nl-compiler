@@ -12,7 +12,7 @@ use std::pin::Pin;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LlmError {
-    #[error("missing API key for provider `{provider}` (set `{hint}` or `NL_LLM_API_KEY`)")]
+    #[error("missing API key for provider `{provider}` (set `{hint}` / `NL_LLM_API_KEY`, put it in `.env`, or set `[llm].api_key` in `nl.toml` / `~/.nl/config.toml`)")]
     MissingApiKey { provider: String, hint: String },
     #[error("HTTP request to LLM provider failed: {0}")]
     Http(#[from] reqwest::Error),
@@ -28,6 +28,7 @@ pub enum LlmError {
 pub struct ParseRequest {
     pub unit: NlSourceUnit,
     pub imported_exports: BTreeMap<String, ModuleExports>,
+    pub is_entry: bool,
 }
 
 #[derive(Debug, Clone)]

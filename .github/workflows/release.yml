@@ -1,0 +1,75 @@
+name: Release Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release nlc.exe
+        run: cargo build --release --locked -p nl-cli
+      - name: Package Windows artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-assets | Out-Null
+          Copy-Item target\release\nlc.exe dist-assets\nlc.exe
+          Compress-Archive -Path target\release\nlc.exe, README.md, LICENSE -DestinationPath dist-assets\nlc-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries
+          path: dist-assets/*
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release nlc (Linux x86_64)
+        run: cargo build --release --locked -p nl-cli
+      - name: Package Linux artifacts
+        run: |
+          mkdir -p dist-assets
+          cp target/release/nlc dist-assets/nlc-linux-x86_64
+          chmod +x dist-assets/nlc-linux-x86_64
+          tar -czf dist-assets/nlc-linux-x86_64.tar.gz -C target/release nlc -C "${{ github.workspace }}" README.md LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-binaries
+          path: dist-assets/*
+
+  publish-release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          ls -la release-artifacts
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-artifacts/* --clobber
+          else
+            gh release create "$TAG" release-artifacts/* \
+              --title "NL Compiler $TAG" \
+              --generate-notes
+          fi

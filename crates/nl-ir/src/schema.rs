@@ -18,8 +18,9 @@ Do NOT output markdown fences, commentary, or raw Rust code. Output ONLY valid J
   "structs": [
     {{
       "name": "Point",
+      "doc": "2D point",
       "is_public": true,
-      "fields": [ {{ "name": "x", "ty": {{"kind": "float"}} }} ]
+      "fields": [ {{ "name": "x", "ty": {{"kind": "float"}}, "doc": "x coordinate", "is_public": true }} ]
     }}
   ],
   "enums": [
@@ -85,6 +86,7 @@ Do NOT output markdown fences, commentary, or raw Rust code. Output ONLY valid J
 - {{"kind": "enum_variant", "data": {{"enum_name": "Status", "variant": "Error", "binding": "msg"}}}}
 
 ### `NlExpr` encodings (`kind` + `data`)
+(IMPORTANT: `if` and `match` are ONLY `NlStmt` statements, NEVER `NlExpr` expressions. To conditionally compute a value, declare a `mutable: true` `let` variable and assign inside `if`/`match` arms, or `return` directly inside `if`/`match` arms.)
 - literal: {{"kind": "literal", "data": <NlLiteral>}}
 - var: {{"kind": "var", "data": "x"}}
 - binary: {{"kind": "binary", "data": {{"op": "add|sub|mul|div|mod|eq|neq|lt|lte|gt|gte|and|or", "left": <NlExpr>, "right": <NlExpr>}}}}
@@ -116,10 +118,28 @@ Do NOT output markdown fences, commentary, or raw Rust code. Output ONLY valid J
 - Control: assert(Bool, String)->Unit, exit(Int)->Unit
 
 ### Strict Rules
-1. Every standalone executable module MUST define a `main` function returning `unit` (or `result<unit, string>`).
-2. Identifiers MUST be valid ASCII snake_case (for functions/vars/fields) or PascalCase (for structs/enums/variants). Never use Rust keywords (`type`, `match`, `loop`, `async`, `unsafe`, `impl`, `trait`, `struct`, `enum`, `fn`, `let`, `mut`, `ref`, `move`, `mod`, `pub`, `use`, `crate`, `self`, `super`).
-3. Include only capabilities actually required by the program.
-4. Preserve all explicit `@import` paths and aliases from the source file.
+1. `.nl` source files use **braces `{{ ... }}`** for all blocks (`class`, `interface`, `enum`, `function`, and class methods) and **`returns <Type>`** for return types. Never expect `->` syntax, `method` keywords, `field` keywords, or field descriptions.
+   - Top-level functions: `[public] function <name>(<params>) [returns <ReturnType>] {{ <description or explicit statements> }}`
+   - High-level descriptions inside `{{ ... }}`: synthesize a complete, deterministic, type-safe implementation (`NlStmt` body) including sensible base cases and edge-case handling (e.g. `n <= 1` returning `1` in `factorial`).
+   - Explicit user-defined steps inside `{{ ... }}`: translate the user's exact logic faithfully.
+2. Every standalone executable entry module MUST define a `main` function taking 0 parameters and returning `unit` (or `result<unit, string>`), typically written `function main() {{ <description or statements> }}` (or `In main:` for legacy scripts). If an entry module contains top-level prose instructions without a `main` header, place them in `main`. If an entry module only defines helper functions without a `main`, synthesize a `main` function that demonstrates or verifies them cleanly.
+3. For library/imported modules (`is_entry = false`), set `is_public: true` on functions, structs, and enums intended for use by callers.
+4. Identifiers MUST be valid ASCII snake_case (for functions/vars/fields) or PascalCase (for structs/enums/variants). Never use Rust keywords (`type`, `match`, `loop`, `async`, `unsafe`, `impl`, `trait`, `struct`, `enum`, `fn`, `let`, `mut`, `ref`, `move`, `mod`, `pub`, `use`, `crate`, `self`, `super`).
+5. Include only capabilities actually required by the program.
+6. Preserve all explicit `@import` paths and aliases from the source file.
+7. Never leave function bodies incomplete or use unimplemented placeholders. All referenced variables must be declared before use, and any reassigned variable must have `mutable: true`.
+8. If the `.nl` source declares OOP `class` definitions using braces `{{ ... }}` with bare field lines (`[public|private] <name>: <Type>`) and bare method blocks (`<name>(<params>) [returns <ReturnType>] {{ <description or steps> }}`, without `field` or `method` keywords):
+   - Lower natural fallible return types like `returns Order or error` (or method descriptions mentioning failing/returning an error) into `NlType::Result {{ ok: <Type>, err: String }}`, returning `NlExpr::Ok` on success and `NlExpr::Err` on failure.
+   - Lower each `class` into an `NlStructDef` (preserving per-field `is_public` when `private`/`public` is specified) and top-level `NlFunction`s (`snake_case`, e.g. `product_apply_discount`) taking the struct as their first parameter and returning the declared return type (`Product`, `Result<T, String>`, etc.).
+   - Always invoke methods with `NlExpr::Call` (never invented `obj.method()` syntax).
+9. Support all OOP concepts and design patterns cleanly within `NlModuleIr`:
+   - **Encapsulation**: Use `is_public: false` on private fields or helper functions, exposing public factory/getter/mutator functions.
+   - **Inheritance / Embedding**: Represent `extends Parent` / base classes by embedding a `base: Parent` field (or inheriting parent fields) in the subclass struct and delegating parent methods.
+   - **Interfaces / Abstract Classes / Polymorphism**: Lower `interface` or `abstract class` hierarchies into a tagged `NlEnumDef` wrapping concrete struct variants (e.g. `enum PricingStrategy {{ Standard(StandardPricing), Percent(PercentDiscount) }}`) plus polymorphic dispatch functions using `NlStmt::Match`.
+   - **Design Patterns**:
+     - *Creational* (**Builder**, **Factory Method**, **Abstract Factory**, **Prototype**, **Singleton Context**): fluent builder structs returning updated `Self` and `build() -> Result<Target, String>`, factory functions returning polymorphic enums, and explicit context structs.
+     - *Structural* (**Adapter**, **Decorator**, **Composite**, **Facade**, **Proxy**): wrapper structs, facade coordinator functions, and `List<VariantEnum>` / `List<Layer>` pipelines (avoid unboxed self-referential struct/enum fields that would have infinite size in Rust).
+     - *Behavioral* (**Strategy**, **State**, **Observer**, **Command**, **Template Method**, **Chain of Responsibility**, **Visitor**, **Iterator**, **Memento**): enum-dispatched strategies/states/commands/visitors, `List<Observer>` event buses, and cursor/snapshot structs.
 "#
     )
 }

@@ -55,6 +55,10 @@ pub struct NlConstant {
 pub struct NlFieldDef {
     pub name: String,
     pub ty: NlType,
+    #[serde(default)]
+    pub doc: Option<String>,
+    #[serde(default)]
+    pub is_public: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

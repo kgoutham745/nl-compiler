@@ -103,6 +103,16 @@ fn deterministic_parse_nl(req: &ParseRequest) -> Result<NlModuleIr, LlmError> {
             }
         }
 
+        // Braced high-level intent specification:
+        // e.g. `function factorial(n) returns Int { takes n as integer input and returns factorial of n }`
+        if let Some((func, next_idx)) =
+            try_parse_braced_intent_function(&lines, idx, &req.unit.display_path)
+        {
+            module.functions.push(func);
+            idx = next_idx;
+            continue;
+        }
+
         // Function header: `Define a public function add taking a as Int, b as Int returning Int:`
         // or `In main:` / `Main program:` / `Define main:`
         if is_function_header(&lower) {
@@ -241,6 +251,433 @@ fn collect_assigned_vars(stmts: &[NlStmt], out: &mut Vec<String>) {
     }
 }
 
+fn try_parse_braced_intent_function(
+    lines: &[(usize, &str)],
+    start_idx: usize,
+    file: &str,
+) -> Option<(NlFunction, usize)> {
+    let (header_line_no, raw_header) = lines[start_idx];
+    let trimmed = raw_header.trim();
+    let (lhs, after_brace) = trimmed.split_once('{')?;
+    let lhs_trimmed = lhs.trim();
+    let lower_lhs = lhs_trimmed.to_ascii_lowercase();
+    if !lower_lhs.starts_with("function ") && !lower_lhs.starts_with("public function ") {
+        return None;
+    }
+
+    let open = lhs_trimmed.find('(')?;
+    let close = lhs_trimmed.rfind(')')?;
+    if close <= open {
+        return None;
+    }
+
+    let after_paren = lhs_trimmed[close + 1..].trim();
+    let explicit_ret = if let Some(ret_expr) = strip_prefix_ci(after_paren, "returns ")
+        .or_else(|| strip_prefix_ci(after_paren, "returning "))
+    {
+        Some(parse_type(ret_expr.trim()))
+    } else {
+        None
+    };
+
+    // Collect text inside `{ ... }`
+    let mut next_idx = start_idx + 1;
+    let mut end_line = header_line_no;
+    let mut body_parts = Vec::new();
+    if let Some((inline, _)) = after_brace.split_once('}') {
+        body_parts.push(inline.trim().to_string());
+    } else {
+        if !after_brace.trim().is_empty() {
+            body_parts.push(after_brace.trim().to_string());
+        }
+        while next_idx < lines.len() {
+            let (ln, raw_l) = lines[next_idx];
+            let t = raw_l.trim();
+            next_idx += 1;
+            end_line = ln;
+            if t == "}" || t.ends_with('}') {
+                let before = t.trim_end_matches('}').trim();
+                if !before.is_empty() {
+                    body_parts.push(before.to_string());
+                }
+                break;
+            }
+            if !t.is_empty() && !t.starts_with('#') && !t.starts_with("//") {
+                body_parts.push(t.to_string());
+            }
+        }
+    }
+
+    let desc_trimmed = body_parts.join(" ");
+    let desc_lower = desc_trimmed.to_ascii_lowercase();
+    if desc_trimmed.is_empty() {
+        return None;
+    }
+
+    let is_public = lower_lhs.starts_with("public ") || desc_lower.contains("public");
+    let after_kw = lhs_trimmed
+        .split_once("function ")
+        .or_else(|| lhs_trimmed.split_once("Function "))?
+        .1;
+    let fn_open = after_kw.find('(')?;
+    let fn_name = after_kw[..fn_open].trim().to_string();
+    let params_raw = after_kw[fn_open + 1..after_kw.rfind(')')?].trim();
+
+    let default_param_ty = if desc_lower.contains("float") || desc_lower.contains("decimal") {
+        NlType::Float
+    } else if desc_lower.contains("string") || desc_lower.contains("text") {
+        NlType::String
+    } else if desc_lower.contains("bool") {
+        NlType::Bool
+    } else {
+        NlType::Int
+    };
+
+    let mut params = Vec::new();
+    for p in params_raw.split(',') {
+        let p = p.trim();
+        if p.is_empty() {
+            continue;
+        }
+        if let Some((pn, pt)) = p.split_once(':').or_else(|| p.split_once(" as ")) {
+            params.push(NlParam {
+                name: pn.trim().to_string(),
+                ty: parse_type(pt.trim()),
+            });
+        } else {
+            params.push(NlParam {
+                name: p.to_string(),
+                ty: default_param_ty.clone(),
+            });
+        }
+    }
+
+    let span = Some(SourceSpan {
+        file: file.to_string(),
+        start_line: header_line_no,
+        end_line,
+    });
+
+    let p0 = params.first().map(|p| p.name.clone());
+    let p1 = params.get(1).map(|p| p.name.clone());
+
+    let (inferred_ret, body) = synthesize_intent_body(
+        &fn_name,
+        &desc_lower,
+        p0.as_deref(),
+        p1.as_deref(),
+        &default_param_ty,
+        &span,
+    )?;
+
+    Some((
+        NlFunction {
+            name: fn_name,
+            doc: Some(desc_trimmed),
+            is_public,
+            params,
+            return_type: explicit_ret.unwrap_or(inferred_ret),
+            body,
+            capabilities: vec![],
+            span,
+        },
+        next_idx,
+    ))
+}
+
+fn synthesize_intent_body(
+    fn_name: &str,
+    desc: &str,
+    p0: Option<&str>,
+    p1: Option<&str>,
+    param_ty: &NlType,
+    span: &Option<SourceSpan>,
+) -> Option<(NlType, Vec<NlStmt>)> {
+    let n = p0.unwrap_or("n");
+    if desc.contains("factorial") || fn_name.contains("factorial") {
+        return Some((
+            NlType::Int,
+            vec![
+                NlStmt::If {
+                    condition: NlExpr::Binary {
+                        op: NlBinaryOp::Lte,
+                        left: Box::new(NlExpr::Var(n.to_string())),
+                        right: Box::new(NlExpr::Literal(NlLiteral::Int(1))),
+                    },
+                    then_branch: vec![NlStmt::Return {
+                        value: Some(NlExpr::Literal(NlLiteral::Int(1))),
+                        span: span.clone(),
+                    }],
+                    else_branch: vec![],
+                    span: span.clone(),
+                },
+                NlStmt::Let {
+                    name: "acc".to_string(),
+                    mutable: true,
+                    ty: Some(NlType::Int),
+                    value: NlExpr::Literal(NlLiteral::Int(1)),
+                    span: span.clone(),
+                },
+                NlStmt::ForRange {
+                    var: "i".to_string(),
+                    start: NlExpr::Literal(NlLiteral::Int(2)),
+                    end: NlExpr::Var(n.to_string()),
+                    inclusive: true,
+                    body: vec![NlStmt::Assign {
+                        target: nl_ir::NlAssignTarget::Var("acc".to_string()),
+                        value: NlExpr::Binary {
+                            op: NlBinaryOp::Mul,
+                            left: Box::new(NlExpr::Var("acc".to_string())),
+                            right: Box::new(NlExpr::Var("i".to_string())),
+                        },
+                        span: span.clone(),
+                    }],
+                    span: span.clone(),
+                },
+                NlStmt::Return {
+                    value: Some(NlExpr::Var("acc".to_string())),
+                    span: span.clone(),
+                },
+            ],
+        ));
+    }
+
+    if desc.contains("fibonacci") || fn_name.contains("fib") {
+        return Some((
+            NlType::Int,
+            vec![
+                NlStmt::If {
+                    condition: NlExpr::Binary {
+                        op: NlBinaryOp::Lte,
+                        left: Box::new(NlExpr::Var(n.to_string())),
+                        right: Box::new(NlExpr::Literal(NlLiteral::Int(0))),
+                    },
+                    then_branch: vec![NlStmt::Return {
+                        value: Some(NlExpr::Literal(NlLiteral::Int(0))),
+                        span: span.clone(),
+                    }],
+                    else_branch: vec![],
+                    span: span.clone(),
+                },
+                NlStmt::If {
+                    condition: NlExpr::Binary {
+                        op: NlBinaryOp::Eq,
+                        left: Box::new(NlExpr::Var(n.to_string())),
+                        right: Box::new(NlExpr::Literal(NlLiteral::Int(1))),
+                    },
+                    then_branch: vec![NlStmt::Return {
+                        value: Some(NlExpr::Literal(NlLiteral::Int(1))),
+                        span: span.clone(),
+                    }],
+                    else_branch: vec![],
+                    span: span.clone(),
+                },
+                NlStmt::Let {
+                    name: "a".to_string(),
+                    mutable: true,
+                    ty: Some(NlType::Int),
+                    value: NlExpr::Literal(NlLiteral::Int(0)),
+                    span: span.clone(),
+                },
+                NlStmt::Let {
+                    name: "b".to_string(),
+                    mutable: true,
+                    ty: Some(NlType::Int),
+                    value: NlExpr::Literal(NlLiteral::Int(1)),
+                    span: span.clone(),
+                },
+                NlStmt::ForRange {
+                    var: "i".to_string(),
+                    start: NlExpr::Literal(NlLiteral::Int(2)),
+                    end: NlExpr::Var(n.to_string()),
+                    inclusive: true,
+                    body: vec![
+                        NlStmt::Let {
+                            name: "next".to_string(),
+                            mutable: false,
+                            ty: Some(NlType::Int),
+                            value: NlExpr::Binary {
+                                op: NlBinaryOp::Add,
+                                left: Box::new(NlExpr::Var("a".to_string())),
+                                right: Box::new(NlExpr::Var("b".to_string())),
+                            },
+                            span: span.clone(),
+                        },
+                        NlStmt::Assign {
+                            target: nl_ir::NlAssignTarget::Var("a".to_string()),
+                            value: NlExpr::Var("b".to_string()),
+                            span: span.clone(),
+                        },
+                        NlStmt::Assign {
+                            target: nl_ir::NlAssignTarget::Var("b".to_string()),
+                            value: NlExpr::Var("next".to_string()),
+                            span: span.clone(),
+                        },
+                    ],
+                    span: span.clone(),
+                },
+                NlStmt::Return {
+                    value: Some(NlExpr::Var("b".to_string())),
+                    span: span.clone(),
+                },
+            ],
+        ));
+    }
+
+    if desc.contains("prime") {
+        return Some((
+            NlType::Bool,
+            vec![
+                NlStmt::If {
+                    condition: NlExpr::Binary {
+                        op: NlBinaryOp::Lt,
+                        left: Box::new(NlExpr::Var(n.to_string())),
+                        right: Box::new(NlExpr::Literal(NlLiteral::Int(2))),
+                    },
+                    then_branch: vec![NlStmt::Return {
+                        value: Some(NlExpr::Literal(NlLiteral::Bool(false))),
+                        span: span.clone(),
+                    }],
+                    else_branch: vec![],
+                    span: span.clone(),
+                },
+                NlStmt::Let {
+                    name: "d".to_string(),
+                    mutable: true,
+                    ty: Some(NlType::Int),
+                    value: NlExpr::Literal(NlLiteral::Int(2)),
+                    span: span.clone(),
+                },
+                NlStmt::While {
+                    condition: NlExpr::Binary {
+                        op: NlBinaryOp::Lte,
+                        left: Box::new(NlExpr::Binary {
+                            op: NlBinaryOp::Mul,
+                            left: Box::new(NlExpr::Var("d".to_string())),
+                            right: Box::new(NlExpr::Var("d".to_string())),
+                        }),
+                        right: Box::new(NlExpr::Var(n.to_string())),
+                    },
+                    body: vec![
+                        NlStmt::If {
+                            condition: NlExpr::Binary {
+                                op: NlBinaryOp::Eq,
+                                left: Box::new(NlExpr::Binary {
+                                    op: NlBinaryOp::Mod,
+                                    left: Box::new(NlExpr::Var(n.to_string())),
+                                    right: Box::new(NlExpr::Var("d".to_string())),
+                                }),
+                                right: Box::new(NlExpr::Literal(NlLiteral::Int(0))),
+                            },
+                            then_branch: vec![NlStmt::Return {
+                                value: Some(NlExpr::Literal(NlLiteral::Bool(false))),
+                                span: span.clone(),
+                            }],
+                            else_branch: vec![],
+                            span: span.clone(),
+                        },
+                        NlStmt::Assign {
+                            target: nl_ir::NlAssignTarget::Var("d".to_string()),
+                            value: NlExpr::Binary {
+                                op: NlBinaryOp::Add,
+                                left: Box::new(NlExpr::Var("d".to_string())),
+                                right: Box::new(NlExpr::Literal(NlLiteral::Int(1))),
+                            },
+                            span: span.clone(),
+                        },
+                    ],
+                    span: span.clone(),
+                },
+                NlStmt::Return {
+                    value: Some(NlExpr::Literal(NlLiteral::Bool(true))),
+                    span: span.clone(),
+                },
+            ],
+        ));
+    }
+
+    if desc.contains("even") {
+        return Some((
+            NlType::Bool,
+            vec![NlStmt::Return {
+                value: Some(NlExpr::Binary {
+                    op: NlBinaryOp::Eq,
+                    left: Box::new(NlExpr::Binary {
+                        op: NlBinaryOp::Mod,
+                        left: Box::new(NlExpr::Var(n.to_string())),
+                        right: Box::new(NlExpr::Literal(NlLiteral::Int(2))),
+                    }),
+                    right: Box::new(NlExpr::Literal(NlLiteral::Int(0))),
+                }),
+                span: span.clone(),
+            }],
+        ));
+    }
+
+    if desc.contains("odd") {
+        return Some((
+            NlType::Bool,
+            vec![NlStmt::Return {
+                value: Some(NlExpr::Binary {
+                    op: NlBinaryOp::Neq,
+                    left: Box::new(NlExpr::Binary {
+                        op: NlBinaryOp::Mod,
+                        left: Box::new(NlExpr::Var(n.to_string())),
+                        right: Box::new(NlExpr::Literal(NlLiteral::Int(2))),
+                    }),
+                    right: Box::new(NlExpr::Literal(NlLiteral::Int(0))),
+                }),
+                span: span.clone(),
+            }],
+        ));
+    }
+
+    if desc.contains("square") {
+        return Some((
+            param_ty.clone(),
+            vec![NlStmt::Return {
+                value: Some(NlExpr::Binary {
+                    op: NlBinaryOp::Mul,
+                    left: Box::new(NlExpr::Var(n.to_string())),
+                    right: Box::new(NlExpr::Var(n.to_string())),
+                }),
+                span: span.clone(),
+            }],
+        ));
+    }
+
+    if let (Some(a), Some(b)) = (p0, p1) {
+        if desc.contains("sum") || desc.contains("add") {
+            return Some((
+                param_ty.clone(),
+                vec![NlStmt::Return {
+                    value: Some(NlExpr::Binary {
+                        op: NlBinaryOp::Add,
+                        left: Box::new(NlExpr::Var(a.to_string())),
+                        right: Box::new(NlExpr::Var(b.to_string())),
+                    }),
+                    span: span.clone(),
+                }],
+            ));
+        }
+        if desc.contains("product") || desc.contains("multiply") {
+            return Some((
+                param_ty.clone(),
+                vec![NlStmt::Return {
+                    value: Some(NlExpr::Binary {
+                        op: NlBinaryOp::Mul,
+                        left: Box::new(NlExpr::Var(a.to_string())),
+                        right: Box::new(NlExpr::Var(b.to_string())),
+                    }),
+                    span: span.clone(),
+                }],
+            ));
+        }
+    }
+
+    None
+}
+
 fn is_function_header(lower: &str) -> bool {
     lower.starts_with("define a function ")
         || lower.starts_with("define function ")
@@ -327,6 +764,8 @@ fn parse_struct_line(line: &str, file: &str, line_no: usize) -> Option<NlStructD
         fields.push(NlFieldDef {
             name: fname.to_string(),
             ty: fty,
+            doc: None,
+            is_public: None,
         });
     }
     Some(NlStructDef {
@@ -398,15 +837,16 @@ fn parse_function_block(
     file: &str,
 ) -> Result<(NlFunction, usize), LlmError> {
     let (header_line_no, header_raw) = lines[start_idx];
-    let header_trimmed = header_raw.trim();
+    let header_trimmed = header_raw.trim().trim_end_matches('{').trim();
     let header_lower = header_trimmed.to_ascii_lowercase();
+    let uses_braces = header_raw.trim().ends_with('{');
 
     let (fn_name, is_public, params, return_type) = if header_lower == "in main:"
         || header_lower == "main:"
         || header_lower == "main program:"
         || header_lower.starts_with("define main")
     {
-        let ret = if header_lower.contains("returning result") {
+        let ret = if header_lower.contains("returning result") || header_lower.contains("return result") {
             NlType::Result {
                 ok: Box::new(NlType::Unit),
                 err: Box::new(NlType::String),
@@ -432,14 +872,15 @@ fn parse_function_block(
             continue;
         }
         let lower = trimmed.to_ascii_lowercase();
-        if lower == "end" || lower == "end function" {
+        if (uses_braces && trimmed == "}") || lower == "end" || lower == "end function" {
             end_line = ln;
             idx += 1;
             break;
         }
-        // Stop if another top-level declaration appears at same/lower indent
+        // Stop if another top-level declaration appears at same/lower indent (when not using braces)
         let ind = leading_spaces(raw_l);
-        if ind <= base_indent
+        if !uses_braces
+            && ind <= base_indent
             && (is_function_header(&lower)
                 || lower.starts_with("define a struct ")
                 || lower.starts_with("define struct ")
@@ -478,7 +919,12 @@ fn parse_function_block(
 }
 
 fn parse_function_signature(header: &str) -> Result<(String, bool, Vec<NlParam>, NlType), LlmError> {
-    let cleaned = header.trim().trim_end_matches(':').trim_end_matches('.');
+    let cleaned = header
+        .trim()
+        .trim_end_matches('{')
+        .trim()
+        .trim_end_matches(':')
+        .trim_end_matches('.');
     let is_public = cleaned.to_ascii_lowercase().contains("public");
     let after_fn = cleaned
         .split_once("function ")
@@ -486,7 +932,7 @@ fn parse_function_signature(header: &str) -> Result<(String, bool, Vec<NlParam>,
         .map(|(_, r)| r.trim())
         .ok_or_else(|| LlmError::DeterministicParse(format!("invalid function header `{header}`")))?;
 
-    // Check style: `add(a: Int, b: Int) -> Int`
+    // Check style: `add(a: Int, b: Int) returns Int`
     if let Some((name_part, rest)) = after_fn.split_once('(') {
         let name = name_part.trim().to_string();
         let (params_str, ret_str) = rest.split_once(')').unwrap_or((rest, ""));
@@ -506,6 +952,8 @@ fn parse_function_signature(header: &str) -> Result<(String, bool, Vec<NlParam>,
         let ret = if let Some((_, r)) = ret_str.split_once("->") {
             parse_type(r.trim())
         } else if let Some((_, r)) = ret_str.to_ascii_lowercase().split_once("returning ") {
+            parse_type(r.trim())
+        } else if let Some(r) = strip_prefix_ci(ret_str.trim(), "returns ") {
             parse_type(r.trim())
         } else {
             NlType::Unit
@@ -1175,6 +1623,12 @@ fn match_builtin(name: &str) -> Option<NlBuiltin> {
 
 fn parse_type(raw: &str) -> NlType {
     let t = raw.trim();
+    if let Some((ok_part, _)) = t.split_once(" or error") {
+        return NlType::Result {
+            ok: Box::new(parse_type(ok_part)),
+            err: Box::new(NlType::String),
+        };
+    }
     match t {
         "Unit" | "unit" | "()" => NlType::Unit,
         "Bool" | "bool" => NlType::Bool,

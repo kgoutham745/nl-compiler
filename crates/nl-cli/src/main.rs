@@ -49,6 +49,32 @@ struct CommonOpts {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Create a new NL project directory with `nl.toml`, `src/main.nl`, and `.gitignore`
+    New {
+        /// Project directory name to create
+        name: PathBuf,
+        /// LLM provider (`mock`, `openai`, `gemini`, `ollama`, `openai_compatible`)
+        #[arg(long)]
+        provider: Option<String>,
+        /// LLM model name
+        #[arg(long)]
+        model: Option<String>,
+    },
+    /// Initialize an NL project in an existing directory (default `.`)
+    Init {
+        /// Target project directory
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// LLM provider (`mock`, `openai`, `gemini`, `ollama`, `openai_compatible`)
+        #[arg(long)]
+        provider: Option<String>,
+        /// LLM model name
+        #[arg(long)]
+        model: Option<String>,
+        /// Overwrite existing `nl.toml` / `src/main.nl` if present
+        #[arg(long)]
+        force: bool,
+    },
     /// Compile `.nl` source(s) to a native executable
     Build {
         #[command(flatten)]
@@ -110,6 +136,24 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Remove cached IR, generated Rust build artifacts, and output binaries
+    Clean {
+        /// Path to `.nl` file or project directory containing `nl.toml`
+        #[arg(default_value = ".")]
+        path: PathBuf,
+        /// Explicit path to `nl.toml` config file
+        #[arg(long)]
+        config: Option<PathBuf>,
+        /// Only remove the IR compilation cache (`.nl-cache`)
+        #[arg(long)]
+        cache: bool,
+        /// Only remove the generated Rust build directory (`.nl-build`)
+        #[arg(long)]
+        build: bool,
+        /// Only remove the compiled binary output directory (`dist`)
+        #[arg(long)]
+        dist: bool,
+    },
 }
 
 #[tokio::main]
@@ -126,6 +170,23 @@ async fn main() -> ExitCode {
 
 async fn run_cli(cli: Cli) -> Result<ExitCode> {
     match cli.command {
+        Commands::New {
+            name,
+            provider,
+            model,
+        } => {
+            scaffold_project(&name, provider.as_deref(), model.as_deref(), false, true)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Init {
+            path,
+            provider,
+            model,
+            force,
+        } => {
+            scaffold_project(&path, provider.as_deref(), model.as_deref(), force, false)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::Build {
             common,
             release,
@@ -138,6 +199,7 @@ async fn run_cli(cli: Cli) -> Result<ExitCode> {
                 offline: common.offline,
                 release,
                 out_dir_override: out,
+                verbose: true,
             };
             match execute_pipeline(&graph, &manifest, &project_root, &opts).await {
                 Ok(artifact) => {
@@ -173,12 +235,19 @@ async fn run_cli(cli: Cli) -> Result<ExitCode> {
                 offline: common.offline,
                 release,
                 out_dir_override: None,
+                verbose: true,
             };
             match execute_pipeline(&graph, &manifest, &project_root, &opts).await {
                 Ok(artifact) => {
                     let bin = artifact
                         .binary_path
                         .ok_or_else(|| anyhow::anyhow!("missing output binary"))?;
+                    eprintln!(
+                        "     {} `{}` ({})",
+                        "Running".green().bold(),
+                        manifest.package.name,
+                        bin.display()
+                    );
                     let code = run_compiled_binary(&bin, &args, &manifest.security)?;
                     Ok(ExitCode::from(code as u8))
                 }
@@ -193,6 +262,7 @@ async fn run_cli(cli: Cli) -> Result<ExitCode> {
                 offline: common.offline,
                 release: false,
                 out_dir_override: None,
+                verbose: !json,
             };
             match execute_pipeline(&graph, &manifest, &project_root, &opts).await {
                 Ok(artifact) => {
@@ -235,6 +305,7 @@ async fn run_cli(cli: Cli) -> Result<ExitCode> {
                 offline: common.offline,
                 release: false,
                 out_dir_override: out,
+                verbose: true,
             };
             match execute_pipeline(&graph, &manifest, &project_root, &opts).await {
                 Ok(artifact) => {
@@ -326,6 +397,7 @@ async fn run_cli(cli: Cli) -> Result<ExitCode> {
                 offline: common.offline,
                 release: false,
                 out_dir_override: None,
+                verbose: false,
             };
             let artifact = match execute_pipeline(&mod_graph, &manifest, &project_root, &opts).await
             {
@@ -374,7 +446,195 @@ async fn run_cli(cli: Cli) -> Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        Commands::Clean {
+            path,
+            config,
+            cache,
+            build,
+            dist,
+        } => {
+            let (manifest, project_root, _) = NlManifest::resolve(&path, config.as_deref())?;
+            let clean_all = !cache && !build && !dist;
+
+            let mut targets: Vec<(&str, PathBuf)> = Vec::new();
+            if clean_all || cache {
+                targets.push(("cache", resolve_rel(&project_root, &manifest.compiler.cache_dir)));
+            }
+            if clean_all || build {
+                targets.push(("build", resolve_rel(&project_root, &manifest.compiler.build_dir)));
+            }
+            if clean_all || dist {
+                targets.push(("dist", resolve_rel(&project_root, &manifest.compiler.output_dir)));
+            }
+
+            let mut removed = 0usize;
+            for (label, dir) in targets {
+                if dir.exists() {
+                    std::fs::remove_dir_all(&dir)?;
+                    println!("{} {} ({})", "Removed".green().bold(), label, dir.display());
+                    removed += 1;
+                }
+            }
+            if removed == 0 {
+                println!("{} nothing to clean in {}", "Clean".cyan().bold(), project_root.display());
+            }
+            Ok(ExitCode::SUCCESS)
+        }
     }
+}
+
+fn resolve_rel(root: &std::path::Path, rel: &str) -> PathBuf {
+    let p = std::path::Path::new(rel);
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        root.join(p)
+    }
+}
+
+fn scaffold_project(
+    target_dir: &PathBuf,
+    provider_override: Option<&str>,
+    model_override: Option<&str>,
+    force: bool,
+    is_new: bool,
+) -> Result<()> {
+    if is_new && target_dir.exists() {
+        let is_empty = std::fs::read_dir(target_dir)?.next().is_none();
+        if !is_empty {
+            anyhow::bail!(
+                "destination `{}` already exists and is not empty",
+                target_dir.display()
+            );
+        }
+    }
+
+    std::fs::create_dir_all(target_dir.join("src"))?;
+    let canonical = target_dir
+        .canonicalize()
+        .unwrap_or_else(|_| target_dir.clone());
+    let raw_name = canonical
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("nl_app");
+    let pkg_name: String = raw_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+
+    // Inherit provider/model defaults from ~/.nl/config.toml if available
+    let mut default_provider = ProviderKind::Gemini;
+    let mut default_model = "gemini-2.5-flash".to_string();
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        let global_cfg = PathBuf::from(home).join(".nl").join("config.toml");
+        if global_cfg.exists() {
+            if let Ok(global) = NlManifest::load_from_file(&global_cfg) {
+                default_provider = global.llm.provider;
+                default_model = global.llm.effective_model();
+            }
+        }
+    }
+
+    let provider = match provider_override {
+        Some(p) => ProviderKind::from_str_loose(p)?,
+        None => default_provider,
+    };
+    let model = model_override
+        .map(ToString::to_string)
+        .unwrap_or_else(|| {
+            if provider_override.is_some() && provider != default_provider {
+                match provider {
+                    ProviderKind::OpenAi => "gpt-4o-mini".to_string(),
+                    ProviderKind::Gemini => "gemini-2.5-flash".to_string(),
+                    ProviderKind::Ollama => "qwen2.5-coder:7b".to_string(),
+                    ProviderKind::Mock => "deterministic-nl-v1".to_string(),
+                    ProviderKind::OpenAiCompatible => "gpt-4o-mini".to_string(),
+                }
+            } else {
+                default_model
+            }
+        });
+
+    let api_key_env = match provider {
+        ProviderKind::OpenAi | ProviderKind::OpenAiCompatible => "OPENAI_API_KEY",
+        ProviderKind::Gemini => "GEMINI_API_KEY",
+        ProviderKind::Ollama | ProviderKind::Mock => "NL_LLM_API_KEY",
+    };
+
+    let nl_toml_path = target_dir.join("nl.toml");
+    if nl_toml_path.exists() && !force {
+        anyhow::bail!(
+            "`{}` already exists (pass `--force` to overwrite)",
+            nl_toml_path.display()
+        );
+    }
+
+    let nl_toml = format!(
+        r#"[package]
+name = "{pkg_name}"
+version = "0.1.0"
+entry = "src/main.nl"
+
+[compiler]
+release = false
+use_cache = true
+
+[llm]
+provider = "{}"
+model = "{model}"
+api_key = "" # Optional inline key (avoid committing secrets; prefer .env or {api_key_env})
+api_key_env = "{api_key_env}"
+temperature = 0.0
+max_repair_attempts = 3
+
+[security]
+allow_capabilities = ["process_args", "clock"]
+strict_capabilities = true
+forbid_unsafe_rust = true
+sandbox_env = true
+
+[dependencies]
+"#,
+        provider.as_str()
+    );
+    std::fs::write(&nl_toml_path, nl_toml)?;
+
+    let main_nl_path = target_dir.join("src").join("main.nl");
+    if !main_nl_path.exists() || force {
+        let main_nl = format!(
+            r#"@module main
+
+function main() {{
+  Print "Hello from {pkg_name}!".
+}}
+"#
+        );
+        std::fs::write(&main_nl_path, main_nl)?;
+    }
+
+    let gitignore_path = target_dir.join(".gitignore");
+    if !gitignore_path.exists() {
+        std::fs::write(
+            &gitignore_path,
+            "/target\n.nl-cache/\n.nl-build/\ndist/\n**/*.exe\n.env\n.env.*\n*.key\n",
+        )?;
+    }
+
+    println!(
+        "{} NL project `{}` at {} (provider={}, model={})",
+        if is_new { "Created" } else { "Initialized" }.green().bold(),
+        pkg_name,
+        target_dir.display(),
+        provider.as_str(),
+        model
+    );
+    Ok(())
 }
 
 fn load_and_resolve(common: &CommonOpts) -> Result<(NlManifest, PathBuf, nl_frontend::NlModuleGraph)> {

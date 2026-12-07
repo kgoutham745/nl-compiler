@@ -862,7 +862,7 @@ impl<'a> CheckerCtx<'a> {
                 variant,
                 binding,
             } => {
-                if let Some(en) = self.lookup_enum(enum_name).cloned() {
+                if let Some(en) = self.lookup_enum(enum_name) {
                     if let Some(v) = en.variants.iter().find(|v| v.name == *variant) {
                         match (&v.payload, binding) {
                             (Some(pt), Some(b)) => {
@@ -1057,9 +1057,17 @@ impl<'a> CheckerCtx<'a> {
                 struct_name,
                 fields,
             } => {
-                let st = self.lookup_struct(struct_name).cloned();
+                let st = self.lookup_struct(struct_name);
                 let Some(st) = st else {
-                    self.err("E0350", format!("unknown struct `{struct_name}`"), span);
+                    let mut d = Diagnostic::error("E0350", format!("unknown struct `{struct_name}`"))
+                        .with_module(self.module_name);
+                    if let Some(s) = span {
+                        d = d.with_span(s.clone());
+                    }
+                    if let Some(hint) = suggest_qualified_struct(struct_name, self.alias_exports) {
+                        d = d.with_hint(hint);
+                    }
+                    self.diags.push(d);
                     return None;
                 };
                 let mut provided = BTreeMap::new();
@@ -1075,6 +1083,16 @@ impl<'a> CheckerCtx<'a> {
                 for def_field in &st.fields {
                     match provided.remove(&def_field.name) {
                         Some(val_expr) => {
+                            if struct_name.contains("::") && !def_field.is_public.unwrap_or(st.is_public) {
+                                self.err(
+                                    "E0357",
+                                    format!(
+                                        "cannot initialize private field `{}.{}` from outside its module",
+                                        struct_name, def_field.name
+                                    ),
+                                    span,
+                                );
+                            }
                             if let Some(vt) =
                                 self.infer_expr(val_expr, Some(&def_field.ty), scopes, func, span)
                             {
@@ -1210,7 +1228,7 @@ impl<'a> CheckerCtx<'a> {
                 variant,
                 payload,
             } => {
-                let en = self.lookup_enum(enum_name).cloned();
+                let en = self.lookup_enum(enum_name);
                 let Some(en) = en else {
                     self.err("E0328", format!("unknown enum `{enum_name}`"), span);
                     return None;
@@ -1739,34 +1757,66 @@ impl<'a> CheckerCtx<'a> {
                 );
                 return None;
             }
-            Some(sig.clone())
+            Some(FunctionSig {
+                params: sig
+                    .params
+                    .iter()
+                    .map(|t| qualify_type_for_alias(t, mod_alias))
+                    .collect(),
+                return_type: qualify_type_for_alias(&sig.return_type, mod_alias),
+                is_public: sig.is_public,
+            })
         } else if let Some(sig) = self.exports.functions.get(name) {
             Some(sig.clone())
         } else {
-            self.err("E0348", format!("undefined function `{name}`"), span);
+            let mut d = Diagnostic::error("E0348", format!("undefined function `{name}`"))
+                .with_module(self.module_name);
+            if let Some(s) = span {
+                d = d.with_span(s.clone());
+            }
+            if let Some(hint) = suggest_qualified_function(name, self.alias_exports) {
+                d = d.with_hint(hint);
+            }
+            self.diags.push(d);
             None
         }
     }
 
-    fn lookup_struct(&self, name: &str) -> Option<&NlStructDef> {
+    fn lookup_struct(&self, name: &str) -> Option<NlStructDef> {
         if let Some((mod_alias, st_name)) = name.split_once("::") {
             self.alias_exports
                 .get(mod_alias)
                 .and_then(|exp| exp.structs.get(st_name))
                 .filter(|s| s.is_public)
+                .map(|st| {
+                    let mut cloned = st.clone();
+                    for f in &mut cloned.fields {
+                        f.ty = qualify_type_for_alias(&f.ty, mod_alias);
+                    }
+                    cloned
+                })
         } else {
-            self.exports.structs.get(name)
+            self.exports.structs.get(name).cloned()
         }
     }
 
-    fn lookup_enum(&self, name: &str) -> Option<&NlEnumDef> {
+    fn lookup_enum(&self, name: &str) -> Option<NlEnumDef> {
         if let Some((mod_alias, en_name)) = name.split_once("::") {
             self.alias_exports
                 .get(mod_alias)
                 .and_then(|exp| exp.enums.get(en_name))
                 .filter(|e| e.is_public)
+                .map(|en| {
+                    let mut cloned = en.clone();
+                    for v in &mut cloned.variants {
+                        if let Some(p) = &mut v.payload {
+                            *p = qualify_type_for_alias(p, mod_alias);
+                        }
+                    }
+                    cloned
+                })
         } else {
-            self.exports.enums.get(name)
+            self.exports.enums.get(name).cloned()
         }
     }
 
@@ -1785,10 +1835,25 @@ impl<'a> CheckerCtx<'a> {
             return None;
         };
         let Some(st) = self.lookup_struct(struct_name) else {
-            self.err("E0350", format!("unknown struct `{struct_name}`"), span);
+            let mut d = Diagnostic::error("E0350", format!("unknown struct `{struct_name}`"))
+                .with_module(self.module_name);
+            if let Some(s) = span {
+                d = d.with_span(s.clone());
+            }
+            if let Some(hint) = suggest_qualified_struct(struct_name, self.alias_exports) {
+                d = d.with_hint(hint);
+            }
+            self.diags.push(d);
             return None;
         };
         if let Some(f) = st.fields.iter().find(|f| f.name == field) {
+            if struct_name.contains("::") && !f.is_public.unwrap_or(st.is_public) {
+                self.err(
+                    "E0357",
+                    format!("field `{struct_name}.{field}` is private"),
+                    span,
+                );
+            }
             Some(f.ty.clone())
         } else {
             self.err(
@@ -1799,6 +1864,76 @@ impl<'a> CheckerCtx<'a> {
             None
         }
     }
+}
+
+fn qualify_type_for_alias(ty: &NlType, alias: &str) -> NlType {
+    match ty {
+        NlType::Named(n) if !n.contains("::") => NlType::Named(format!("{alias}::{n}")),
+        NlType::List(inner) => NlType::List(Box::new(qualify_type_for_alias(inner, alias))),
+        NlType::Option(inner) => NlType::Option(Box::new(qualify_type_for_alias(inner, alias))),
+        NlType::Map { key, value } => NlType::Map {
+            key: Box::new(qualify_type_for_alias(key, alias)),
+            value: Box::new(qualify_type_for_alias(value, alias)),
+        },
+        NlType::Result { ok, err } => NlType::Result {
+            ok: Box::new(qualify_type_for_alias(ok, alias)),
+            err: Box::new(qualify_type_for_alias(err, alias)),
+        },
+        other => other.clone(),
+    }
+}
+
+fn suggest_qualified_struct(
+    name: &str,
+    alias_exports: &BTreeMap<String, ModuleExports>,
+) -> Option<String> {
+    if name.contains("::") {
+        return None;
+    }
+    for (alias, exp) in alias_exports {
+        if exp.structs.get(name).is_some_and(|s| s.is_public) {
+            return Some(format!(
+                "use module-qualified struct `{alias}::{name}` instead of `{name}`"
+            ));
+        }
+    }
+    None
+}
+
+fn suggest_qualified_type(
+    name: &str,
+    alias_exports: &BTreeMap<String, ModuleExports>,
+) -> Option<String> {
+    if name.contains("::") {
+        return None;
+    }
+    for (alias, exp) in alias_exports {
+        if exp.structs.get(name).is_some_and(|s| s.is_public)
+            || exp.enums.get(name).is_some_and(|e| e.is_public)
+        {
+            return Some(format!(
+                "use module-qualified type `{alias}::{name}` instead of `{name}`"
+            ));
+        }
+    }
+    None
+}
+
+fn suggest_qualified_function(
+    name: &str,
+    alias_exports: &BTreeMap<String, ModuleExports>,
+) -> Option<String> {
+    if name.contains("::") {
+        return None;
+    }
+    for (alias, exp) in alias_exports {
+        if exp.functions.get(name).is_some_and(|f| f.is_public) {
+            return Some(format!(
+                "use module-qualified call `{alias}::{name}` instead of `{name}`"
+            ));
+        }
+    }
+    None
 }
 
 fn validate_type_exists(
@@ -1836,6 +1971,9 @@ fn validate_type_exists(
                     .with_module(module_name);
                 if let Some(s) = span {
                     d = d.with_span(s.clone());
+                }
+                if let Some(hint) = suggest_qualified_type(name, alias_exports) {
+                    d = d.with_hint(hint);
                 }
                 diags.push(d);
             }
@@ -1999,5 +2137,74 @@ mod tests {
         let err = analyze_module(&m, &BTreeMap::new(), true, &SecurityConfig::default())
             .expect_err("expected capability error");
         assert!(err.items.iter().any(|d| d.code == "E0401"));
+    }
+
+    #[test]
+    fn enforces_private_field_encapsulation_across_modules() {
+        let mut prod_mod = NlModuleIr::new("product");
+        prod_mod.structs.push(NlStructDef {
+            name: "Product".to_string(),
+            doc: None,
+            is_public: true,
+            fields: vec![
+                nl_ir::NlFieldDef {
+                    name: "sku".to_string(),
+                    ty: NlType::String,
+                    doc: None,
+                    is_public: Some(true),
+                },
+                nl_ir::NlFieldDef {
+                    name: "cost".to_string(),
+                    ty: NlType::Float,
+                    doc: None,
+                    is_public: Some(false),
+                },
+            ],
+            span: None,
+        });
+        let (prod_exports, _) =
+            analyze_module(&prod_mod, &BTreeMap::new(), false, &SecurityConfig::default())
+                .expect("product module valid");
+
+        let mut known = BTreeMap::new();
+        known.insert("product".to_string(), prod_exports);
+
+        let mut main_mod = NlModuleIr::new("main");
+        main_mod.imports.push(nl_ir::NlImport {
+            path: "src/product.nl".to_string(),
+            alias: "product".to_string(),
+        });
+        main_mod.functions.push(NlFunction {
+            name: "main".to_string(),
+            doc: None,
+            is_public: true,
+            params: vec![],
+            return_type: NlType::Unit,
+            body: vec![NlStmt::Let {
+                name: "p".to_string(),
+                mutable: false,
+                ty: None,
+                value: NlExpr::StructInit {
+                    struct_name: "product::Product".to_string(),
+                    fields: vec![
+                        nl_ir::NlFieldInit {
+                            name: "sku".to_string(),
+                            value: NlExpr::Literal(NlLiteral::String("A".to_string())),
+                        },
+                        nl_ir::NlFieldInit {
+                            name: "cost".to_string(),
+                            value: NlExpr::Literal(NlLiteral::Float(10.0)),
+                        },
+                    ],
+                },
+                span: None,
+            }],
+            capabilities: vec![],
+            span: None,
+        });
+
+        let err = analyze_module(&main_mod, &known, true, &SecurityConfig::default())
+            .expect_err("expected private field error E0357");
+        assert!(err.items.iter().any(|d| d.code == "E0357"));
     }
 }

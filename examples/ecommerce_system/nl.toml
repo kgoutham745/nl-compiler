@@ -1,0 +1,29 @@
+[package]
+name = "ecommerce_system"
+version = "0.1.0"
+entry = "src/main.nl"
+description = "Multi-file OOP and design-pattern blueprint example with separate .nl files per class"
+
+[compiler]
+release = false
+use_cache = true
+
+# Optional per-project LLM override (inherits ~/.nl/config.toml when omitted)
+# [llm]
+# provider = "gemini"
+# model = "gemini-3.5-flash-lite"
+# api_key = ""
+# api_key_env = "GEMINI_API_KEY"
+
+[security]
+allow_capabilities = ["clock"]
+strict_capabilities = true
+forbid_unsafe_rust = true
+sandbox_env = true
+
+[dependencies]
+product = "src/product.nl"
+pricing = "src/pricing.nl"
+cart = "src/cart.nl"
+notifier = "src/notifier.nl"
+order = "src/order.nl"

@@ -140,12 +140,26 @@ fn emit_module_rust(
     out
 }
 
+fn emit_doc(out: &mut String, doc: Option<&str>, indent: &str) {
+    if let Some(d) = doc {
+        for line in d.lines() {
+            let trimmed = line.trim();
+            if !trimmed.is_empty() {
+                let _ = writeln!(out, "{indent}/// {trimmed}");
+            }
+        }
+    }
+}
+
 fn emit_struct(out: &mut String, st: &NlStructDef, alias_map: &BTreeMap<String, String>) {
+    emit_doc(out, st.doc.as_deref(), "");
     let vis = if st.is_public { "pub " } else { "" };
     let _ = writeln!(out, "#[derive(Debug, Clone, PartialEq)]");
     let _ = writeln!(out, "{vis}struct {} {{", st.name);
     for f in &st.fields {
-        let f_vis = if st.is_public { "pub " } else { "" };
+        emit_doc(out, f.doc.as_deref(), "    ");
+        let f_is_pub = f.is_public.unwrap_or(st.is_public);
+        let f_vis = if f_is_pub { "pub " } else { "" };
         let f_ty = emit_type(&f.ty, alias_map);
         let _ = writeln!(out, "    {f_vis}{}: {f_ty},", f.name);
     }
@@ -154,6 +168,7 @@ fn emit_struct(out: &mut String, st: &NlStructDef, alias_map: &BTreeMap<String, 
 }
 
 fn emit_enum(out: &mut String, en: &NlEnumDef, alias_map: &BTreeMap<String, String>) {
+    emit_doc(out, en.doc.as_deref(), "");
     let vis = if en.is_public { "pub " } else { "" };
     let _ = writeln!(out, "#[derive(Debug, Clone, PartialEq)]");
     let _ = writeln!(out, "{vis}enum {} {{", en.name);
@@ -179,6 +194,9 @@ fn emit_function(
     alias_map: &BTreeMap<String, String>,
 ) {
     let is_main = is_entry && func.name == "main";
+    if !is_main {
+        emit_doc(out, func.doc.as_deref(), "");
+    }
     let vis = if func.is_public && !is_main { "pub " } else { "" };
     let params: Vec<String> = func
         .params

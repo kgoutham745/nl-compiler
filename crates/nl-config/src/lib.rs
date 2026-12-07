@@ -111,6 +111,7 @@ pub struct LlmConfig {
     pub provider: ProviderKind,
     pub model: String,
     pub endpoint: Option<String>,
+    pub api_key: Option<String>,
     pub api_key_env: Option<String>,
     pub temperature: f32,
     pub max_repair_attempts: usize,
@@ -123,6 +124,7 @@ impl Default for LlmConfig {
             provider: ProviderKind::Mock,
             model: "deterministic-nl-v1".to_string(),
             endpoint: None,
+            api_key: None,
             api_key_env: None,
             temperature: 0.0,
             max_repair_attempts: 3,
@@ -165,6 +167,12 @@ impl LlmConfig {
     }
 
     pub fn resolve_api_key(&self) -> Option<String> {
+        if let Some(key) = &self.api_key {
+            let trimmed = key.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
         if let Some(env_name) = &self.api_key_env {
             if let Ok(val) = std::env::var(env_name) {
                 if !val.trim().is_empty() {
@@ -278,6 +286,17 @@ impl NlManifest {
             if let Some(llm) = global_llm {
                 parsed.llm = llm.clone();
             }
+        } else if let Some(llm) = global_llm {
+            let local_key_empty = parsed
+                .llm
+                .api_key
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or("")
+                .is_empty();
+            if local_key_empty && parsed.llm.provider == llm.provider {
+                parsed.llm.api_key = llm.api_key.clone();
+            }
         }
         Ok(parsed)
     }
@@ -335,6 +354,7 @@ impl NlManifest {
             (parent, input_path.to_path_buf())
         };
 
+        load_dotenv_if_present(&project_root);
         manifest.apply_env_overrides()?;
         manifest.validate()?;
         Ok((manifest, project_root, entry_file))
@@ -376,5 +396,47 @@ impl NlManifest {
             ));
         }
         Ok(())
+    }
+}
+
+/// Loads key=value pairs from `<project_root>/.env` without overwriting existing process env vars.
+fn load_dotenv_if_present(project_root: &Path) {
+    let dotenv_path = project_root.join(".env");
+    let Ok(contents) = std::fs::read_to_string(dotenv_path) else {
+        return;
+    };
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let key = k.trim();
+        let val = v.trim().trim_matches('"').trim_matches('\'');
+        if !key.is_empty() && std::env::var_os(key).is_none() {
+            std::env::set_var(key, val);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_inline_api_key_or_falls_back_when_empty() {
+        let mut cfg = LlmConfig {
+            provider: ProviderKind::Gemini,
+            api_key: Some("inline-secret".to_string()),
+            ..Default::default()
+        };
+        assert_eq!(cfg.resolve_api_key().as_deref(), Some("inline-secret"));
+
+        cfg.api_key = Some("".to_string());
+        cfg.api_key_env = Some("NONEXISTENT_NL_TEST_VAR_XYZ".to_string());
+        // Empty inline api_key must not shadow env lookup
+        assert_ne!(cfg.resolve_api_key().as_deref(), Some(""));
     }
 }

@@ -12,6 +12,15 @@ pub fn build_parse_user_prompt(req: &ParseRequest) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "Module name: `{}`", req.unit.module_name);
     let _ = writeln!(out, "Source file: `{}`", req.unit.display_path);
+    let _ = writeln!(
+        out,
+        "Module role: {}",
+        if req.is_entry {
+            "entry module (MUST include a `main` function taking 0 parameters)"
+        } else {
+            "library module (mark exported functions/structs/enums `is_public: true`)"
+        }
+    );
 
     if !req.unit.imports.is_empty() {
         let _ = writeln!(out, "\nDeclared imports:");
@@ -21,7 +30,7 @@ pub fn build_parse_user_prompt(req: &ParseRequest) -> String {
     }
 
     if !req.imported_exports.is_empty() {
-        let _ = writeln!(out, "\nAvailable symbols from imported modules:");
+        let _ = writeln!(out, "\nAvailable symbols from imported modules (MUST be referenced with `<alias>::<Name>` qualification):");
         format_exports(&mut out, &req.imported_exports);
     }
 
@@ -35,7 +44,10 @@ pub fn build_parse_user_prompt(req: &ParseRequest) -> String {
         let _ = writeln!(out, "\nDeclared capabilities: {}", caps.join(", "));
     }
 
-    let _ = writeln!(out, "\nNatural language source to translate:");
+    let _ = writeln!(
+        out,
+        "\nNatural language source (may contain free-form intent descriptions, `fn(args) -> description` specs, explicit step-by-step logic, or a mix of both):"
+    );
     let _ = writeln!(out, "```nl\n{}\n```", req.unit.raw_source);
     let _ = writeln!(out, "\nReturn ONLY the `NlModuleIr` JSON object.");
     out
@@ -71,13 +83,17 @@ pub fn build_repair_user_prompt(req: &RepairRequest) -> String {
 }
 
 fn format_exports(out: &mut String, exports: &BTreeMap<String, ModuleExports>) {
+    let _ = writeln!(
+        out,
+        "IMPORTANT: Always qualify imported structs, enums, and functions with `<alias>::<Name>` in NlType (`{{\"kind\":\"named\",\"value\":\"<alias>::<Name>\"}}`), StructInit, EnumVariant, and Call."
+    );
     for (alias, exp) in exports {
         for (st_name, st) in &exp.structs {
             if st.is_public {
                 let fields: Vec<String> = st
                     .fields
                     .iter()
-                    .map(|f| format!("{}: {}", f.name, f.ty))
+                    .map(|f| format!("{}: {}", f.name, qualify_display(&f.ty, alias)))
                     .collect();
                 let _ = writeln!(out, "- struct {alias}::{st_name} {{ {} }}", fields.join(", "));
             }
@@ -88,7 +104,7 @@ fn format_exports(out: &mut String, exports: &BTreeMap<String, ModuleExports>) {
                     .variants
                     .iter()
                     .map(|v| match &v.payload {
-                        Some(p) => format!("{}({p})", v.name),
+                        Some(p) => format!("{}({})", v.name, qualify_display(p, alias)),
                         None => v.name.clone(),
                     })
                     .collect();
@@ -101,15 +117,30 @@ fn format_exports(out: &mut String, exports: &BTreeMap<String, ModuleExports>) {
                     .params
                     .iter()
                     .enumerate()
-                    .map(|(i, t)| format!("arg{i}: {t}"))
+                    .map(|(i, t)| format!("arg{i}: {}", qualify_display(t, alias)))
                     .collect();
                 let _ = writeln!(
                     out,
                     "- fn {alias}::{fn_name}({}) -> {}",
                     params.join(", "),
-                    sig.return_type
+                    qualify_display(&sig.return_type, alias)
                 );
             }
         }
+    }
+}
+
+fn qualify_display(ty: &nl_ir::NlType, alias: &str) -> String {
+    match ty {
+        nl_ir::NlType::Named(n) if !n.contains("::") => format!("{alias}::{n}"),
+        nl_ir::NlType::List(inner) => format!("List<{}>", qualify_display(inner, alias)),
+        nl_ir::NlType::Option(inner) => format!("Option<{}>", qualify_display(inner, alias)),
+        nl_ir::NlType::Map { key, value } => {
+            format!("Map<{}, {}>", qualify_display(key, alias), qualify_display(value, alias))
+        }
+        nl_ir::NlType::Result { ok, err } => {
+            format!("Result<{}, {}>", qualify_display(ok, alias), qualify_display(err, alias))
+        }
+        other => other.to_string(),
     }
 }

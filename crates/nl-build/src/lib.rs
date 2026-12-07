@@ -1,3 +1,4 @@
+use colored::Colorize;
 use nl_cache::{fingerprint_files, BuildCacheState, CompilationCache};
 use nl_codegen::{generate_rust_project, GeneratedProject};
 use nl_config::{NlManifest, ProviderKind, SecurityConfig};
@@ -46,6 +47,7 @@ pub struct BuildOptions {
     pub offline: bool,
     pub release: bool,
     pub out_dir_override: Option<PathBuf>,
+    pub verbose: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -93,6 +95,17 @@ pub async fn execute_pipeline(
     let model_name = manifest.llm.effective_model();
     let mut provider: Option<Box<dyn LlmProvider>> = None;
 
+    if opts.verbose {
+        eprintln!(
+            "   {} `{}` ({} module(s), provider: {} / {})",
+            "Resolving".cyan().bold(),
+            manifest.package.name,
+            graph.modules.len(),
+            provider_name,
+            model_name
+        );
+    }
+
     let mut parsed_modules: Vec<NlModuleIr> = Vec::with_capacity(graph.modules.len());
     let mut exports_by_module: BTreeMap<String, ModuleExports> = BTreeMap::new();
     let mut ir_hashes_by_module: BTreeMap<String, String> = BTreeMap::new();
@@ -100,8 +113,10 @@ pub async fn execute_pipeline(
     let mut modules_from_cache = 0usize;
     let mut modules_parsed_by_llm = 0usize;
     let mut repair_attempts_used = 0usize;
+    let total_modules = graph.modules.len();
 
-    for unit in &graph.modules {
+    for (mod_idx, unit) in graph.modules.iter().enumerate() {
+        let step_tag = format!("[{}/{}]", mod_idx + 1, total_modules);
         let is_entry = unit.module_name == graph.entry_module;
         let dep_hashes = collect_dep_hashes(unit, &ir_hashes_by_module);
         let cache_key = CompilationCache::compute_module_key(
@@ -114,6 +129,15 @@ pub async fn execute_pipeline(
         let mut module_ir: Option<NlModuleIr> = if opts.use_cache && manifest.compiler.use_cache {
             cache.load_module_ir(&cache_key).map(|rec| {
                 modules_from_cache += 1;
+                if opts.verbose {
+                    eprintln!(
+                        "      {} {} `{}` ({})",
+                        "Cached".green().bold(),
+                        step_tag.dimmed(),
+                        unit.module_name,
+                        unit.display_path
+                    );
+                }
                 rec.ir
             })
         } else {
@@ -132,12 +156,53 @@ pub async fn execute_pipeline(
             let req = ParseRequest {
                 unit: unit.clone(),
                 imported_exports: imported_exports.clone(),
+                is_entry,
             };
-            let mut candidate = llm.parse_to_ir(&req).await?;
+            if opts.verbose {
+                eprintln!(
+                    "     {} {} `{}` ({}) -> IR...",
+                    "Parsing".cyan().bold(),
+                    step_tag.dimmed(),
+                    unit.module_name,
+                    unit.display_path
+                );
+            }
+            let mut attempt = 0usize;
+            let mut candidate = loop {
+                match llm.parse_to_ir(&req).await {
+                    Ok(ir) => break ir,
+                    Err(LlmError::InvalidJson { message, .. })
+                        if attempt < manifest.llm.max_repair_attempts =>
+                    {
+                        attempt += 1;
+                        repair_attempts_used += 1;
+                        if opts.verbose {
+                            eprintln!(
+                                "   {} {} `{}` JSON schema (attempt {}/{})",
+                                "Repairing".yellow().bold(),
+                                step_tag.dimmed(),
+                                unit.module_name,
+                                attempt,
+                                manifest.llm.max_repair_attempts
+                            );
+                        }
+                        let repair_req = RepairRequest {
+                            unit: unit.clone(),
+                            imported_exports: imported_exports.clone(),
+                            previous_ir: NlModuleIr::new(&unit.module_name),
+                            diagnostics_summary: format!("JSON IR schema error: {message}"),
+                            attempt,
+                        };
+                        if let Ok(ir) = llm.repair_ir(&repair_req).await {
+                            break ir;
+                        }
+                    }
+                    Err(e) => return Err(BuildError::Llm(e)),
+                }
+            };
             modules_parsed_by_llm += 1;
 
             // Semantic validation + bounded LLM-assisted repair loop
-            let mut attempt = 0usize;
             loop {
                 match analyze_module(&candidate, &exports_by_module, is_entry, &manifest.security) {
                     Ok(_) => break,
@@ -147,16 +212,47 @@ pub async fn execute_pipeline(
                         }
                         attempt += 1;
                         repair_attempts_used += 1;
+                        if opts.verbose {
+                            eprintln!(
+                                "   {} {} `{}` semantics (attempt {}/{}): {} error(s)",
+                                "Repairing".yellow().bold(),
+                                step_tag.dimmed(),
+                                unit.module_name,
+                                attempt,
+                                manifest.llm.max_repair_attempts,
+                                diags.error_count()
+                            );
+                        }
                         let repair_req = RepairRequest {
                             unit: unit.clone(),
                             imported_exports: imported_exports.clone(),
-                            previous_ir: candidate,
+                            previous_ir: candidate.clone(),
                             diagnostics_summary: diags.render_plain(),
                             attempt,
                         };
-                        candidate = llm.repair_ir(&repair_req).await?;
+                        match llm.repair_ir(&repair_req).await {
+                            Ok(ir) => candidate = ir,
+                            Err(LlmError::InvalidJson { message, .. })
+                                if attempt < manifest.llm.max_repair_attempts =>
+                            {
+                                // Retry once more with JSON error context on next loop iteration
+                                let _ = message;
+                            }
+                            Err(e) => return Err(BuildError::Llm(e)),
+                        }
                     }
                 }
+            }
+
+            if opts.verbose {
+                eprintln!(
+                    "   {} {} `{}` ({} function(s), {} struct(s))",
+                    "Validated".green().bold(),
+                    step_tag.dimmed(),
+                    unit.module_name,
+                    candidate.functions.len(),
+                    candidate.structs.len()
+                );
             }
 
             if opts.use_cache && manifest.compiler.use_cache {
@@ -195,7 +291,15 @@ pub async fn execute_pipeline(
 
     if opts.mode == BuildMode::Check {
         // Also verify generated Rust compiles cleanly via `cargo check` unless skipped
-        write_generated_project(&build_dir, &generated_project)?;
+        if opts.verbose {
+        eprintln!(
+            "  {} Rust source -> {}",
+            "Generating".cyan().bold(),
+            build_dir.display()
+        );
+    }
+
+    write_generated_project(&build_dir, &generated_project)?;
         run_cargo_check(&build_dir)?;
         return Ok(BuildArtifact {
             program_ir,
@@ -212,6 +316,14 @@ pub async fn execute_pipeline(
                 elapsed_ms: started.elapsed().as_millis(),
             },
         });
+    }
+
+    if opts.verbose {
+        eprintln!(
+            "  {} Rust source -> {}",
+            "Generating".cyan().bold(),
+            build_dir.display()
+        );
     }
 
     write_generated_project(&build_dir, &generated_project)?;
@@ -253,7 +365,21 @@ pub async fn execute_pipeline(
     let mut incremental_cargo_skipped = false;
     if can_skip_cargo {
         incremental_cargo_skipped = true;
+        if opts.verbose {
+            eprintln!(
+                "       {} Cargo build up-to-date ({})",
+                "Fresh".green().bold(),
+                expected_out_bin.display()
+            );
+        }
     } else {
+        if opts.verbose {
+            eprintln!(
+                "   {} native binary via Cargo ({})...",
+                "Compiling".cyan().bold(),
+                if release { "release" } else { "debug" }
+            );
+        }
         let mut cargo_attempt = 0usize;
         loop {
             match run_cargo_build(&build_dir, release, manifest.compiler.target_triple.as_deref()) {
@@ -271,6 +397,14 @@ pub async fn execute_pipeline(
                     }
                     cargo_attempt += 1;
                     repair_attempts_used += 1;
+                    if opts.verbose {
+                        eprintln!(
+                            "   {} rustc error (attempt {}/{})",
+                            "Repairing".yellow().bold(),
+                            cargo_attempt,
+                            manifest.llm.max_repair_attempts
+                        );
+                    }
 
                     if provider.is_none() {
                         provider = Some(create_provider(&manifest.llm)?);
@@ -296,7 +430,15 @@ pub async fn execute_pipeline(
                     semantic_summary = analyze_program(&program_ir, &manifest.security)
                         .map_err(BuildError::Semantic)?;
                     generated_project = generate_rust_project(&program_ir, manifest);
-                    write_generated_project(&build_dir, &generated_project)?;
+                    if opts.verbose {
+        eprintln!(
+            "  {} Rust source -> {}",
+            "Generating".cyan().bold(),
+            build_dir.display()
+        );
+    }
+
+    write_generated_project(&build_dir, &generated_project)?;
                 }
             }
         }
