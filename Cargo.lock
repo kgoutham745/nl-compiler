@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "nl-build"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "colored",
  "nl-cache",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "nl-cache"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hex",
  "nl-ir",
@@ -683,7 +683,7 @@ dependencies = [
 
 [[package]]
 name = "nl-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "nl-codegen"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "nl-config",
  "nl-ir",
@@ -715,7 +715,7 @@ dependencies = [
 
 [[package]]
 name = "nl-config"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "nl-ir",
  "serde",
@@ -725,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "nl-diagnostics"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "colored",
  "nl-ir",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "nl-frontend"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hex",
  "nl-config",
@@ -748,7 +748,7 @@ dependencies = [
 
 [[package]]
 name = "nl-ir"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -757,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "nl-llm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "nl-config",
  "nl-frontend",
@@ -772,11 +772,11 @@ dependencies = [
 
 [[package]]
 name = "nl-runtime"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "nl-semantic"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "nl-config",
  "nl-diagnostics",

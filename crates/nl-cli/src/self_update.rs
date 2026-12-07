@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-const GITHUB_REPO: &str = "kgoutham745/nl-lang";
+const GITHUB_REPO: &str = "kgoutham745/nl-compiler";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Deserialize)]
