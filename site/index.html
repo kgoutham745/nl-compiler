@@ -3,15 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f17" />
   <title>NL Compiler (nlc) — Natural Language to Native Executables via Rust</title>
   <meta name="description" content="A statically typed, capability-secured Natural Language Programming Language Compiler written in Rust. Compiles .nl programs to typed JSON IR, deterministic safe Rust, and native executables." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
       <a href="#top" class="brand">
-        <span class="brand-badge">NL</span>
+        <img class="brand-badge-img" src="favicon.svg" alt="nlc logo" width="32" height="32" />
         <span class="brand-title">nlc</span>
         <span class="brand-tag">v0.1.1</span>
       </a>
@@ -160,12 +162,12 @@ cd my_app &amp;&amp; nlc run</code></pre>
             <pre><code id="ex-nl"></code></pre>
           </div>
           <div class="code-card">
-            <div class="code-head"><span>Typed JSON IR (nl-ir v1.0.0)</span><span class="badge">canonical JSON</span></div>
-            <pre><code id="ex-ir"></code></pre>
-          </div>
-          <div class="code-card">
             <div class="code-head"><span>Generated Safe Rust</span><span class="badge badge-rust">#![forbid(unsafe_code)]</span></div>
             <pre><code id="ex-rust"></code></pre>
+          </div>
+          <div class="code-card code-card-wide">
+            <div class="code-head"><span>Typed JSON IR (nl-ir v1.0.0)</span><span class="badge">canonical JSON</span></div>
+            <pre><code id="ex-ir"></code></pre>
           </div>
         </div>
       </div>
@@ -202,7 +204,7 @@ cd my_app &amp;&amp; nlc run</code></pre>
 nlc new my_app
 cd my_app
 
-# 2. Set your LLM provider key (or configure ~/.nl/config.toml / .env)
+# 2. Set your LLM provider key (or configure nl.toml / .env)
 export GEMINI_API_KEY="your-key"
 
 # 3. Build &amp; run
@@ -212,24 +214,48 @@ nlc run
 nlc build examples/ecommerce_system
 nlc run examples/ecommerce_system</code></pre>
         </div>
-        <div id="cli">
-          <h2>CLI Commands</h2>
-          <div class="cmd-list">
-            <div class="cmd-item"><code>nlc new &lt;name&gt; | nlc init [path]</code><span>Scaffolds <code>nl.toml</code> (provider, model, <code>api_key</code>), <code>src/main.nl</code>, and <code>.gitignore</code>.</span></div>
-            <div class="cmd-item"><code>nlc build &lt;path&gt; [--release] [-o dir]</code><span>Compiles <code>.nl</code> project into native executable with live status output.</span></div>
-            <div class="cmd-item"><code>nlc run &lt;path&gt; [-- args...]</code><span>Incrementally compiles and runs inside a sandboxed environment.</span></div>
-            <div class="cmd-item"><code>nlc check &lt;path&gt; [--json]</code><span>Validates types, encapsulation, capabilities, and Rust compilation.</span></div>
-            <div class="cmd-item"><code>nlc transpile &lt;path&gt; [-o dir]</code><span>Emits a standalone Rust Cargo project.</span></div>
-            <div class="cmd-item"><code>nlc inspect &lt;path&gt; [--ir|--rust|--graph|--cache|--schema]</code><span>Inspects IR, generated Rust, dependency graph, or cache state.</span></div>
-            <div class="cmd-item"><code>nlc clean [path] [--cache|--build|--dist]</code><span>Removes cached IR, generated Rust build artifacts, and output binaries.</span></div>
-            <div class="cmd-item"><code>nlc version [--check] [--json]</code><span>Displays compiler version, IR schema, host rustc, and checks for updates.</span></div>
-            <div class="cmd-item"><code>nlc update [--check] [--tag vX.Y.Z]</code><span>Self-updates <code>nlc</code> from GitHub Releases with SHA-256 verification.</span></div>
-          </div>
+        <div>
+          <h2>Project Manifest (<code>nl.toml</code>)</h2>
+          <p class="sub">Configure your model, provider, API key, and runtime capability permissions per project.</p>
+          <pre class="block-code"><code>[project]
+name = "my_app"
+version = "0.1.0"
+entry = "src/main.nl"
+
+[llm]
+provider = "gemini" # gemini | openai | ollama | openai_compatible | mock
+model = "gemini-3.5-flash-lite"
+# api_key = "..."  # or use .env / GEMINI_API_KEY / ~/.nl/config.toml
+
+[security]
+allow_network = false
+allow_fs_read = false
+allow_fs_write = false</code></pre>
         </div>
       </div>
     </section>
 
-    <section id="security" class="section">
+    <section id="cli" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>CLI Commands</h2>
+          <p>Every stage from scaffolding and compilation to inspection, cleanup, and self-updating.</p>
+        </div>
+        <div class="cmd-grid">
+          <div class="cmd-item"><code>nlc new &lt;name&gt; | init</code><span>Scaffolds <code>nl.toml</code> (provider, model, <code>api_key</code>), <code>src/main.nl</code>, and <code>.gitignore</code>.</span></div>
+          <div class="cmd-item"><code>nlc build &lt;path&gt; [--release]</code><span>Compiles <code>.nl</code> project into native executable with live status output.</span></div>
+          <div class="cmd-item"><code>nlc run &lt;path&gt; [-- args...]</code><span>Incrementally compiles and runs inside a sandboxed environment.</span></div>
+          <div class="cmd-item"><code>nlc check &lt;path&gt; [--json]</code><span>Validates types, encapsulation, capabilities, and Rust compilation.</span></div>
+          <div class="cmd-item"><code>nlc transpile &lt;path&gt; [-o dir]</code><span>Emits a standalone Rust Cargo project.</span></div>
+          <div class="cmd-item"><code>nlc inspect &lt;path&gt; [--ir|--rust]</code><span>Inspects IR, generated Rust, dependency graph, or cache state.</span></div>
+          <div class="cmd-item"><code>nlc clean [path] [--cache]</code><span>Removes cached IR, generated Rust build artifacts, and output binaries.</span></div>
+          <div class="cmd-item"><code>nlc version [--check] [--json]</code><span>Displays compiler version, IR schema, host rustc, and checks for updates.</span></div>
+          <div class="cmd-item"><code>nlc update [--check] [--tag]</code><span>Self-updates <code>nlc</code> from GitHub Releases with SHA-256 verification.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="security" class="section section-alt">
       <div class="container">
         <div class="section-head">
           <h2>Security &amp; Capability Model</h2>
@@ -256,7 +282,7 @@ nlc run examples/ecommerce_system</code></pre>
       </div>
     </section>
 
-    <section id="contribute" class="section section-alt">
+    <section id="contribute" class="section">
       <div class="container contribute-box">
         <div>
           <h2>How to Contribute</h2>
