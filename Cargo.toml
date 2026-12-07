@@ -19,7 +19,7 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 authors = ["NL Compiler Contributors"]
-repository = "https://github.com/nl-lang/nl-lang-rust"
+repository = "https://github.com/kgoutham745/nl-lang"
 
 [workspace.dependencies]
 anyhow = "1.0"

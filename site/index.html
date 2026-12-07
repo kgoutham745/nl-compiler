@@ -23,7 +23,7 @@
         <a href="#cli">CLI</a>
         <a href="#security">Security</a>
         <a href="#contribute">Contribute</a>
-        <a class="nav-gh" href="https://github.com/kgoutham745/nl-lang-rust" target="_blank" rel="noopener">GitHub ↗</a>
+        <a class="nav-gh" href="https://github.com/kgoutham745/nl-lang" target="_blank" rel="noopener">GitHub ↗</a>
       </nav>
     </div>
   </header>
@@ -40,7 +40,7 @@
           <div class="hero-actions">
             <a href="#download" class="btn btn-primary">Download / Install nlc</a>
             <a href="#examples" class="btn btn-secondary">Inspect OOP &amp; IR Output</a>
-            <a href="https://github.com/kgoutham745/nl-lang-rust/releases/latest" target="_blank" rel="noopener" class="btn btn-ghost">GitHub Releases ↗</a>
+            <a href="https://github.com/kgoutham745/nl-lang/releases/latest" target="_blank" rel="noopener" class="btn btn-ghost">GitHub Releases ↗</a>
           </div>
           <div class="hero-metrics">
             <div class="metric"><strong>11</strong><span>Workspace Crates</span></div>
@@ -85,10 +85,10 @@ Order ID: ORD-1001 · Subtotal: 188 · Final Total: 168 · Status: Confirmed
             <h3>Native Windows Executable</h3>
             <p>Standalone <code>nlc.exe</code> binary compiled in release mode, ready to add to your <code>PATH</code>.</p>
             <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc.exe">Download nlc.exe</a>
+              <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang/releases/latest/download/nlc.exe">Download nlc.exe</a>
             </div>
             <pre class="mini-code"><code># PowerShell quick install
-irm https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc.exe -OutFile nlc.exe
+irm https://github.com/kgoutham745/nl-lang/releases/latest/download/nlc.exe -OutFile nlc.exe
 .\nlc.exe --help</code></pre>
           </div>
 
@@ -97,10 +97,10 @@ irm https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc.exe
             <h3>Native Linux Binary</h3>
             <p>Standalone ELF binary compiled on Ubuntu x86_64 for native Linux toolchains.</p>
             <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc-linux-x86_64">Download Linux Binary</a>
+              <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang/releases/latest/download/nlc-linux-x86_64">Download Linux Binary</a>
             </div>
             <pre class="mini-code"><code># Bash quick install
-curl -fsSL https://github.com/kgoutham745/nl-lang-rust/releases/latest/download/nlc-linux-x86_64 -o nlc
+curl -fsSL https://github.com/kgoutham745/nl-lang/releases/latest/download/nlc-linux-x86_64 -o nlc
 chmod +x nlc &amp;&amp; sudo mv nlc /usr/local/bin/</code></pre>
           </div>
 
@@ -109,9 +109,9 @@ chmod +x nlc &amp;&amp; sudo mv nlc /usr/local/bin/</code></pre>
             <h3>Build &amp; Install with Rust</h3>
             <p>Compile directly from GitHub source with <code>cargo install</code> (requires Rust toolchain).</p>
             <div class="dl-actions">
-              <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang-rust/releases/latest" target="_blank" rel="noopener">All Release Assets ↗</a>
+              <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang/releases/latest" target="_blank" rel="noopener">All Release Assets ↗</a>
             </div>
-            <pre class="mini-code"><code>cargo install --git https://github.com/kgoutham745/nl-lang-rust.git nl-cli
+            <pre class="mini-code"><code>cargo install --git https://github.com/kgoutham745/nl-lang.git nl-cli
 nlc new my_app
 cd my_app &amp;&amp; nlc run</code></pre>
           </div>
@@ -259,17 +259,17 @@ nlc run examples/ecommerce_system</code></pre>
         <div>
           <h2>How to Contribute</h2>
           <p>Contributions to language constructs, LLM backends, semantic passes, runtime builtins, and docs are welcome.</p>
-          <pre class="block-code"><code>git clone https://github.com/kgoutham745/nl-lang-rust.git
-cd nl-lang-rust
+          <pre class="block-code"><code>git clone https://github.com/kgoutham745/nl-lang.git
+cd nl-lang
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets
 cargo test --workspace</code></pre>
         </div>
         <div class="contribute-links">
-          <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang-rust/blob/main/README.md#how-to-contribute" target="_blank" rel="noopener">Contributing Guide</a>
-          <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang-rust/blob/main/docs/LANGUAGE_SPEC.md" target="_blank" rel="noopener">Language Spec</a>
-          <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang-rust/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture Docs</a>
-          <a class="btn btn-ghost" href="https://github.com/kgoutham745/nl-lang-rust/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+          <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang/blob/main/README.md#how-to-contribute" target="_blank" rel="noopener">Contributing Guide</a>
+          <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang/blob/main/docs/LANGUAGE_SPEC.md" target="_blank" rel="noopener">Language Spec</a>
+          <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture Docs</a>
+          <a class="btn btn-ghost" href="https://github.com/kgoutham745/nl-lang/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
         </div>
       </div>
     </section>
@@ -278,7 +278,7 @@ cargo test --workspace</code></pre>
   <footer class="footer">
     <div class="container footer-inner">
       <span>NL Compiler (<code>nlc</code>) · MIT Licensed</span>
-      <span><a href="https://github.com/kgoutham745/nl-lang-rust" target="_blank" rel="noopener">github.com/kgoutham745/nl-lang-rust</a></span>
+      <span><a href="https://github.com/kgoutham745/nl-lang" target="_blank" rel="noopener">github.com/kgoutham745/nl-lang</a></span>
     </div>
   </footer>
 

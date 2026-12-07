@@ -2,7 +2,7 @@
 
 A **Natural Language Programming Language Compiler** written in Rust. `nlc` compiles `.nl` natural-language source files into a strongly typed JSON Intermediate Representation (`nl-ir`), validates types and security capabilities, deterministically emits safe Rust (`#![forbid(unsafe_code)]`), and builds native executables (`.exe` on Windows, native binaries on Linux) via Cargo/rustc.
 
-**Website & Docs:** https://kgoutham745.github.io/nl-lang-rust/
+**Website & Docs:** https://kgoutham745.github.io/nl-lang/
 
 ## Features
 
@@ -19,14 +19,14 @@ A **Natural Language Programming Language Compiler** written in Rust. `nlc` comp
 
 ### Option 1: Download Prebuilt Binaries
 
-Download from [GitHub Releases](https://github.com/kgoutham745/nl-lang-rust/releases/latest):
+Download from [GitHub Releases](https://github.com/kgoutham745/nl-lang/releases/latest):
 - **Windows (`x86_64`)**: `nlc.exe`
 - **Linux (`x86_64`)**: `nlc-linux-x86_64`
 
 ### Option 2: Install from Source with Cargo
 
 ```bash
-cargo install --git https://github.com/kgoutham745/nl-lang-rust.git nl-cli
+cargo install --git https://github.com/kgoutham745/nl-lang.git nl-cli
 # Or from a local clone:
 cargo install --path crates/nl-cli --locked
 ```
@@ -90,8 +90,8 @@ Contributions are welcome—whether you are adding language constructs, new LLM 
 1. Install the latest stable Rust toolchain (`rustc` + `cargo`) via [rustup](https://rustup.rs/).
 2. Fork the repository on GitHub and clone your fork:
    ```bash
-   git clone https://github.com/<your-username>/nl-lang-rust.git
-   cd nl-lang-rust
+   git clone https://github.com/<your-username>/nl-lang.git
+   cd nl-lang
    ```
 3. Verify the workspace builds and all tests pass offline (using the built-in `mock` provider):
    ```bash
