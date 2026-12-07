@@ -1,3 +1,5 @@
+mod self_update;
+
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
 use colored::Colorize;
@@ -154,10 +156,32 @@ enum Commands {
         #[arg(long)]
         dist: bool,
     },
+    /// Show compiler version, host toolchain, and optionally check for updates
+    Version {
+        /// Check GitHub Releases for a newer version
+        #[arg(long)]
+        check: bool,
+        /// Format output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Self-update `nlc` from GitHub Releases
+    Update {
+        /// Check for an available update without downloading
+        #[arg(long)]
+        check: bool,
+        /// Install a specific release tag (e.g. `v0.1.0`)
+        #[arg(long)]
+        tag: Option<String>,
+        /// Reinstall even if already on the latest version
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    self_update::cleanup_stale_old_binary();
     let cli = Cli::parse();
     match run_cli(cli).await {
         Ok(code) => code,
@@ -478,6 +502,14 @@ async fn run_cli(cli: Cli) -> Result<ExitCode> {
             if removed == 0 {
                 println!("{} nothing to clean in {}", "Clean".cyan().bold(), project_root.display());
             }
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Version { check, json } => {
+            self_update::run_version_cmd(check, json).await?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Update { check, tag, force } => {
+            self_update::run_update_cmd(check, tag.as_deref(), force).await?;
             Ok(ExitCode::SUCCESS)
         }
     }

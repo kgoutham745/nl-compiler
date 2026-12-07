@@ -13,7 +13,7 @@
       <a href="#top" class="brand">
         <span class="brand-badge">NL</span>
         <span class="brand-title">nlc</span>
-        <span class="brand-tag">v0.1.0</span>
+        <span class="brand-tag">v0.1.1</span>
       </a>
       <nav class="nav">
         <a href="#download">Download</a>
@@ -44,7 +44,7 @@
           </div>
           <div class="hero-metrics">
             <div class="metric"><strong>11</strong><span>Workspace Crates</span></div>
-            <div class="metric"><strong>8</strong><span>CLI Commands</span></div>
+            <div class="metric"><strong>10</strong><span>CLI Commands</span></div>
             <div class="metric"><strong>4</strong><span>LLM Backends + Mock</span></div>
             <div class="metric"><strong>MIT</strong><span>Open Source</span></div>
           </div>
@@ -188,7 +188,7 @@ cd my_app &amp;&amp; nlc run</code></pre>
           <div class="crate-card"><h3>nl-runtime</h3><p>Zero-dependency <code>std</code> runtime embedded into generated binaries for safe I/O, strings, collections, math, and FS ops.</p></div>
           <div class="crate-card"><h3>nl-cache</h3><p>SHA-256 content-addressed IR cache keyed on normalized source, model, schema version, and dependency hashes.</p></div>
           <div class="crate-card"><h3>nl-build</h3><p>Orchestrates compilation, live progress output, bounded repair loops, Cargo builds, and sandboxed binary execution.</p></div>
-          <div class="crate-card"><h3>nl-cli</h3><p>The <code>nlc</code> CLI exposing <code>new</code>, <code>init</code>, <code>build</code>, <code>run</code>, <code>check</code>, <code>transpile</code>, <code>inspect</code>, and <code>clean</code>.</p></div>
+          <div class="crate-card"><h3>nl-cli</h3><p>The <code>nlc</code> CLI exposing <code>new</code>, <code>init</code>, <code>build</code>, <code>run</code>, <code>check</code>, <code>transpile</code>, <code>inspect</code>, <code>clean</code>, <code>version</code>, and <code>update</code>.</p></div>
         </div>
       </div>
     </section>
@@ -222,6 +222,8 @@ nlc run examples/ecommerce_system</code></pre>
             <div class="cmd-item"><code>nlc transpile &lt;path&gt; [-o dir]</code><span>Emits a standalone Rust Cargo project.</span></div>
             <div class="cmd-item"><code>nlc inspect &lt;path&gt; [--ir|--rust|--graph|--cache|--schema]</code><span>Inspects IR, generated Rust, dependency graph, or cache state.</span></div>
             <div class="cmd-item"><code>nlc clean [path] [--cache|--build|--dist]</code><span>Removes cached IR, generated Rust build artifacts, and output binaries.</span></div>
+            <div class="cmd-item"><code>nlc version [--check] [--json]</code><span>Displays compiler version, IR schema, host rustc, and checks for updates.</span></div>
+            <div class="cmd-item"><code>nlc update [--check] [--tag vX.Y.Z]</code><span>Self-updates <code>nlc</code> from GitHub Releases with SHA-256 verification.</span></div>
           </div>
         </div>
       </div>
