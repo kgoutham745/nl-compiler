@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NL Compiler (nlc) — Natural Language to Native Executables via Rust</title>
+  <meta name="description" content="A statically typed, capability-secured Natural Language Programming Language Compiler written in Rust. Compiles .nl programs to typed JSON IR, deterministic safe Rust, and native executables." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-badge">NL</span>
+        <span class="brand-title">nlc</span>
+        <span class="brand-tag">v0.1.0</span>
+      </a>
+      <nav class="nav">
+        <a href="#pipeline">Pipeline</a>
+        <a href="#examples">Examples</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#cli">CLI</a>
+        <a href="#security">Security</a>
+        <a href="#contribute">Contribute</a>
+        <a class="nav-gh" href="https://github.com/kgoutham745/nl-lang-rust" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill">Rust 2021 · Typed JSON IR · #![forbid(unsafe_code)]</div>
+          <h1>Compile <span class="accent-nl">Natural Language</span> directly into <span class="accent-rust">Native Binaries</span>.</h1>
+          <p class="lead">
+            <strong>NL Compiler (<code>nlc</code>)</strong> is a real programming language toolchain in Rust—not an unconstrained AI code generator. It parses <code>.nl</code> modules into a strongly typed JSON IR, enforces types and security capabilities, deterministically emits safe Rust, and compiles native executables (<code>.exe</code> / ELF) with Cargo.
+          </p>
+          <div class="hero-actions">
+            <a href="#quickstart" class="btn btn-primary">Quick Start</a>
+            <a href="#examples" class="btn btn-secondary">Inspect IR &amp; Rust Output</a>
+            <a href="https://github.com/kgoutham745/nl-lang-rust" target="_blank" rel="noopener" class="btn btn-ghost">View Source</a>
+          </div>
+          <div class="hero-metrics">
+            <div class="metric"><strong>11</strong><span>Workspace Crates</span></div>
+            <div class="metric"><strong>5</strong><span>CLI Commands</span></div>
+            <div class="metric"><strong>4</strong><span>LLM Backends + Mock</span></div>
+            <div class="metric"><strong>MIT</strong><span>Open Source</span></div>
+          </div>
+        </div>
+
+        <div class="hero-terminal">
+          <div class="terminal-bar">
+            <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
+            <span class="terminal-title">nlc — multi_file_project</span>
+          </div>
+          <pre class="terminal-body"><code><span class="c-muted">$</span> nlc build examples/multi_file_project
+<span class="c-ok">Built</span> `multi_file_demo` -> examples/multi_file_project/dist/multi_file_demo.exe
+      <span class="c-muted">(387ms, cache hits: 2/2, repairs: 0)</span>
+
+<span class="c-muted">$</span> nlc run examples/multi_file_project
+19 + 23 = 42
+5! = 120
+Current unix timestamp = 1796619630
+
+<span class="c-muted">$</span> nlc check examples/hello.nl --json
+{ <span class="c-key">"status"</span>: <span class="c-str">"ok"</span>, <span class="c-key">"function_count"</span>: 1, <span class="c-key">"capabilities_used"</span>: [] }</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="pipeline" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Deterministic Compiler Pipeline</h2>
+          <p>Click any stage to inspect its crate, strict invariants, and data contract.</p>
+        </div>
+        <div class="pipeline-track" id="pipeline-track">
+          <button class="stage active" data-stage="frontend">1. nl-frontend</button>
+          <span class="arrow">→</span>
+          <button class="stage" data-stage="cache">2. nl-cache</button>
+          <span class="arrow">→</span>
+          <button class="stage" data-stage="llm">3. nl-llm</button>
+          <span class="arrow">→</span>
+          <button class="stage" data-stage="semantic">4. nl-semantic</button>
+          <span class="arrow">→</span>
+          <button class="stage" data-stage="codegen">5. nl-codegen</button>
+          <span class="arrow">→</span>
+          <button class="stage" data-stage="build">6. nl-build</button>
+        </div>
+        <div class="stage-detail" id="stage-detail"></div>
+      </div>
+    </section>
+
+    <section id="examples" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>From <code>.nl</code> Source to Typed IR &amp; Safe Rust</h2>
+          <p>Explore real examples compiled by <code>nlc</code>—zero arbitrary Rust strings in the IR.</p>
+        </div>
+        <div class="example-tabs">
+          <button class="ex-tab active" data-example="hello">hello.nl (Loops &amp; Interpolation)</button>
+          <button class="ex-tab" data-example="multifile">multi_file_project (Modules &amp; Clock)</button>
+          <button class="ex-tab" data-example="fileproc">file_processor (Structs &amp; Capabilities)</button>
+        </div>
+        <div class="code-trio">
+          <div class="code-card">
+            <div class="code-head"><span>Natural Language (.nl)</span><span class="badge" id="ex-file-badge">examples/hello.nl</span></div>
+            <pre><code id="ex-nl"></code></pre>
+          </div>
+          <div class="code-card">
+            <div class="code-head"><span>Typed JSON IR (nl-ir v1.0.0)</span><span class="badge">canonical JSON</span></div>
+            <pre><code id="ex-ir"></code></pre>
+          </div>
+          <div class="code-card">
+            <div class="code-head"><span>Generated Safe Rust</span><span class="badge badge-rust">#![forbid(unsafe_code)]</span></div>
+            <pre><code id="ex-rust"></code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Modular 11-Crate Workspace</h2>
+          <p>Strict separation of concerns across frontend, LLM providers, IR, semantics, codegen, runtime, and build orchestration.</p>
+        </div>
+        <div class="crate-grid">
+          <div class="crate-card"><h3>nl-ir</h3><p>Closed, strongly typed JSON AST (<code>NlModuleIr</code>, <code>NlStmt</code>, <code>NlExpr</code>, <code>NlBuiltin</code>), schema versioning, and canonical sorting.</p></div>
+          <div class="crate-card"><h3>nl-diagnostics</h3><p>Rust-style diagnostics (<code>E01xx</code>–<code>E04xx</code>) with source spans, module context, hints, colored output, and JSON mode.</p></div>
+          <div class="crate-card"><h3>nl-config</h3><p>Loads <code>nl.toml</code>, global <code>~/.nl/config.toml</code> defaults, environment overrides, and capability security policies.</p></div>
+          <div class="crate-card"><h3>nl-frontend</h3><p>Parses <code>@module</code>, <code>@import</code>, and <code>@require</code> directives, confines import paths, and detects cycles.</p></div>
+          <div class="crate-card"><h3>nl-llm</h3><p>Unified <code>LlmProvider</code> trait for OpenAI, Gemini, Ollama, OpenAI-compatible endpoints, and deterministic offline <code>MockProvider</code>.</p></div>
+          <div class="crate-card"><h3>nl-semantic</h3><p>Type inference, mutability &amp; return-path checks, capability gating, and <code>rustc --message-format=json</code> error analysis.</p></div>
+          <div class="crate-card"><h3>nl-codegen</h3><p>Deterministically emits standalone Cargo projects with <code>#![forbid(unsafe_code)]</code> and <code>BTreeMap</code> ordering.</p></div>
+          <div class="crate-card"><h3>nl-runtime</h3><p>Zero-dependency <code>std</code> runtime embedded into generated binaries for safe I/O, strings, collections, math, and FS ops.</p></div>
+          <div class="crate-card"><h3>nl-cache</h3><p>SHA-256 content-addressed IR cache keyed on normalized source, model, schema version, and dependency hashes.</p></div>
+          <div class="crate-card"><h3>nl-build</h3><p>Orchestrates compilation, bounded LLM error-repair loops, Cargo builds, and sandboxed binary execution.</p></div>
+          <div class="crate-card"><h3>nl-cli</h3><p>The <code>nlc</code> command-line interface exposing <code>build</code>, <code>run</code>, <code>check</code>, <code>transpile</code>, and <code>inspect</code>.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart" class="section section-alt">
+      <div class="container two-col">
+        <div>
+          <h2>Quick Start</h2>
+          <p class="sub">Build <code>nlc</code> from source and run the offline or LLM-backed examples in seconds.</p>
+          <pre class="block-code"><code># 1. Clone and build
+git clone https://github.com/kgoutham745/nl-lang-rust.git
+cd nl-lang-rust
+cargo build --release -p nl-cli
+
+# 2. Run offline with deterministic mock provider
+cargo run -p nl-cli -- run examples/hello.nl
+
+# 3. Run with Gemini, OpenAI, or Ollama
+export GEMINI_API_KEY="your-key"
+cargo run -p nl-cli -- run examples/file_processor \
+  --provider gemini --model gemini-3.5-flash-lite</code></pre>
+        </div>
+        <div id="cli">
+          <h2>CLI Commands</h2>
+          <div class="cmd-list">
+            <div class="cmd-item"><code>nlc build &lt;path&gt; [--release] [-o dir]</code><span>Compiles <code>.nl</code> project into native executable.</span></div>
+            <div class="cmd-item"><code>nlc run &lt;path&gt; [-- args...]</code><span>Incrementally compiles and runs inside a sandboxed environment.</span></div>
+            <div class="cmd-item"><code>nlc check &lt;path&gt; [--json]</code><span>Validates types, capabilities, and Rust compilation without linking.</span></div>
+            <div class="cmd-item"><code>nlc transpile &lt;path&gt; [-o dir]</code><span>Emits a standalone Rust Cargo project.</span></div>
+            <div class="cmd-item"><code>nlc inspect &lt;path&gt; [--ir|--rust|--graph|--cache|--schema]</code><span>Inspects IR, generated Rust, dependency graph, or cache state.</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="security" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Security &amp; Capability Model</h2>
+          <p>Built from the ground up to prevent unconstrained code generation and unauthorized host access.</p>
+        </div>
+        <div class="sec-grid">
+          <div class="sec-card">
+            <h3>Closed Typed IR</h3>
+            <p>The LLM only produces structured JSON conforming to <code>NlModuleIr</code>. Raw Rust code snippets are rejected by design.</p>
+          </div>
+          <div class="sec-card">
+            <h3><code>#![forbid(unsafe_code)]</code></h3>
+            <p>Every generated Cargo crate forbids <code>unsafe</code> Rust and compiles with isolated <code>[workspace]</code> boundaries.</p>
+          </div>
+          <div class="sec-card">
+            <h3>Capability Gating</h3>
+            <p>Host builtins require explicit permission in <code>nl.toml</code> (<code>fs_read</code>, <code>fs_write</code>, <code>env_read</code>, <code>process_args</code>, <code>clock</code>) or fail with <code>E0401</code>.</p>
+          </div>
+          <div class="sec-card">
+            <h3>Sandboxed Execution</h3>
+            <p><code>nlc run</code> clears inherited environment variables except allowlisted keys and enforces configurable execution timeouts.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="contribute" class="section section-alt">
+      <div class="container contribute-box">
+        <div>
+          <h2>How to Contribute</h2>
+          <p>Contributions to language constructs, LLM backends, semantic passes, runtime builtins, and docs are welcome.</p>
+          <pre class="block-code"><code>git clone https://github.com/kgoutham745/nl-lang-rust.git
+cd nl-lang-rust
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets
+cargo test --workspace</code></pre>
+        </div>
+        <div class="contribute-links">
+          <a class="btn btn-primary" href="https://github.com/kgoutham745/nl-lang-rust/blob/main/README.md#how-to-contribute" target="_blank" rel="noopener">Contributing Guide</a>
+          <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang-rust/blob/main/docs/LANGUAGE_SPEC.md" target="_blank" rel="noopener">Language Spec</a>
+          <a class="btn btn-secondary" href="https://github.com/kgoutham745/nl-lang-rust/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture Docs</a>
+          <a class="btn btn-ghost" href="https://github.com/kgoutham745/nl-lang-rust/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>NL Compiler (<code>nlc</code>) · MIT Licensed</span>
+      <span><a href="https://github.com/kgoutham745/nl-lang-rust" target="_blank" rel="noopener">github.com/kgoutham745/nl-lang-rust</a></span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
